@@ -1155,6 +1155,107 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
     }
 
     /**
+     * Family Control: truthful policy adoption.
+     *
+     * Persists the policy synchronously (commit, not apply), reads it back, and
+     * checks that the enforcement layer's own loader (AppBlockerModule.loadPolicy,
+     * the same call every block decision makes) now returns this revision. Only
+     * then does it resolve ok=true, together with the permission and service
+     * state, so the worklet can report Applied, or Degraded when the policy is
+     * saved but Accessibility is off. Never rejects: failures resolve ok=false
+     * with an error code, so the worklet can report Failed.
+     */
+    @ReactMethod
+    public void applyPolicy(String policyJson, double version, String hash, Promise promise) {
+        WritableMap result = Arguments.createMap();
+        result.putDouble("version", version);
+        result.putString("hash", hash);
+        try {
+            org.json.JSONObject parsed;
+            try {
+                parsed = new org.json.JSONObject(policyJson);
+            } catch (Exception e) {
+                result.putBoolean("ok", false);
+                result.putString("error", "invalid_policy");
+                promise.resolve(result);
+                return;
+            }
+            if (parsed.optLong("version", -1) != (long) version) {
+                result.putBoolean("ok", false);
+                result.putString("error", "version_mismatch");
+                promise.resolve(result);
+                return;
+            }
+            SharedPreferences prefs = reactContext.getSharedPreferences("PearGuardPrefs", Context.MODE_PRIVATE);
+            long now = System.currentTimeMillis();
+            boolean committed = prefs.edit()
+                .putString("pearguard_policy", policyJson)
+                .putLong("pearguard_policy_version", (long) version)
+                .putString("pearguard_policy_hash", hash)
+                .putLong("pearguard_policy_applied_at", now)
+                .commit();
+            String readBack = prefs.getString("pearguard_policy", null);
+            if (!committed || readBack == null || !readBack.equals(policyJson)) {
+                result.putBoolean("ok", false);
+                result.putString("error", "persist_failed");
+                promise.resolve(result);
+                return;
+            }
+            org.json.JSONObject adopted = AppBlockerModule.loadPolicy(reactContext);
+            if (adopted == null || adopted.optLong("version", -1) != (long) version) {
+                result.putBoolean("ok", false);
+                result.putString("error", "not_adopted");
+                promise.resolve(result);
+                return;
+            }
+            // Same side effect as setPolicy: a definitive decision ends any
+            // pending-request suppression for that app.
+            org.json.JSONObject apps = adopted.optJSONObject("apps");
+            if (apps != null) {
+                java.util.Iterator<String> keys = apps.keys();
+                while (keys.hasNext()) {
+                    String pkg = keys.next();
+                    org.json.JSONObject app = apps.optJSONObject(pkg);
+                    String status = app != null ? app.optString("status", "allowed") : "allowed";
+                    if ("allowed".equals(status) || "blocked".equals(status)) {
+                        AppBlockerModule.clearPendingRequest(pkg);
+                    }
+                }
+            }
+            result.putBoolean("ok", true);
+            result.putDouble("appliedAt", now);
+            result.putBoolean("accessibility", isAccessibilityEnabled());
+            result.putBoolean("serviceConnected", AppBlockerModule.isServiceConnected());
+            result.putBoolean("usageStats", hasUsageStatsPermission());
+            promise.resolve(result);
+        } catch (Exception e) {
+            result.putBoolean("ok", false);
+            result.putString("error", "native_error");
+            promise.resolve(result);
+        }
+    }
+
+    /**
+     * Family Control: protection health, measured now. Separate from connection
+     * status: a connected child can still be unprotected.
+     */
+    @ReactMethod
+    public void getProtectionHealth(Promise promise) {
+        SharedPreferences prefs = reactContext.getSharedPreferences("PearGuardPrefs", Context.MODE_PRIVATE);
+        WritableMap result = Arguments.createMap();
+        result.putBoolean("accessibility", isAccessibilityEnabled());
+        result.putBoolean("usageStats", hasUsageStatsPermission());
+        result.putBoolean("serviceConnected", AppBlockerModule.isServiceConnected());
+        result.putDouble("enforcementHeartbeatMs", prefs.getLong("enforcement_heartbeat_ms", 0));
+        result.putDouble("policyVersion", prefs.getLong("pearguard_policy_version", -1));
+        String hash = prefs.getString("pearguard_policy_hash", null);
+        result.putString("policyHash", hash != null ? hash : "");
+        result.putDouble("policyAppliedAt", prefs.getLong("pearguard_policy_applied_at", 0));
+        result.putDouble("measuredAt", System.currentTimeMillis());
+        promise.resolve(result);
+    }
+
+    /**
      * Stores a P2P-granted override expiry timestamp in SharedPreferences so
      * AppBlockerModule can read it during blocking checks.
      * Called from app/index.tsx when bare.js sends native:grantOverride.

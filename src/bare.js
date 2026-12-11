@@ -464,6 +464,20 @@ async function init (dataDir, attempt = 0) {
     } catch (e) {
       console.warn('[bare] screen-time bonus restore failed:', e.message)
     }
+
+    // A revision accepted but never confirmed by Android (the app was killed
+    // in between): hand it to the native layer again so the parent gets a
+    // truthful Applied / Degraded / Failed instead of waiting forever.
+    try {
+      const metaRaw = await db.get('policyMeta').catch(() => null)
+      const policyRaw = await db.get('policy').catch(() => null)
+      const meta = metaRaw && metaRaw.value
+      if (meta && meta.outcome === 'received' && policyRaw && policyRaw.value && policyRaw.value.version === meta.version) {
+        send({ method: 'native:applyPolicy', args: { json: JSON.stringify(policyRaw.value), version: meta.version, hash: meta.hash } })
+      }
+    } catch (e) {
+      console.warn('[bare] policy re-apply on start failed:', e.message)
+    }
   }
 
   // Signal ready
@@ -758,6 +772,18 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
     case 'policy:ack':
       if (mode === 'parent') {
         const ack = msg.payload || {}
+        // Record the latest reported lifecycle state for this revision. Only a
+        // newer revision, or a later stage of the same one, replaces it.
+        const STAGE = { received: 1, rejected: 2, failed: 2, degraded: 2, applied: 2 }
+        const status = STAGE[ack.status] ? ack.status : 'received'
+        if (Number.isInteger(ack.version)) {
+          const prev = (await db.get('policyStatus:' + msg.from).catch(() => null))?.value
+          if (!prev || ack.version > prev.version || (ack.version === prev.version && STAGE[status] >= STAGE[prev.status])) {
+            const rec = { version: ack.version, hash: ack.hash || null, status, reason: ack.reason || null, at: Date.now() }
+            await db.put('policyStatus:' + msg.from, rec)
+            send({ type: 'event', event: 'policy:status', data: { childPublicKey: msg.from, ...rec } })
+          }
+        }
         if (ack.status === 'rejected') {
           console.warn('[bare] child', msg.from.slice(0, 8), 'rejected policy v' + ack.version + ':', ack.reason)
           send({ type: 'event', event: 'policy:rejected', data: { childPublicKey: msg.from, version: ack.version, reason: ack.reason } })
@@ -774,6 +800,12 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
               send({ type: 'event', event: 'policy:updated', data: reissued })
               log('[bare] re-issued policy for child', msg.from.slice(0, 8), 'as v' + reissued.version)
             })
+          }
+        } else if (status !== 'applied' && status !== 'degraded') {
+          // Received or failed: not adopted by Android, so not acknowledged as enforced.
+          if (status === 'failed') {
+            console.warn('[bare] child', msg.from.slice(0, 8), 'failed to apply policy v' + ack.version + ':', ack.reason)
+            send({ type: 'event', event: 'policy:failed', data: { childPublicKey: msg.from, version: ack.version, reason: ack.reason } })
           }
         } else if (await recordPolicyAck(db, msg.from, ack.version, Date.now())) {
           log('[bare] child', msg.from.slice(0, 8), 'confirmed policy v' + ack.version)
@@ -973,6 +1005,11 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
         const pkg = msg.payload.currentAppPackage
         currentAppIcon = await getAppIcon(db, childPublicKey, pkg)
         currentApp = resolveAppName(pkg, policyApps[pkg]?.appName, currentApp)
+      }
+      // Keep the last protection report so the dashboard can show it after a
+      // restart; its measuredAt lets the UI treat an old report as unknown.
+      if (msg.payload.protection && typeof msg.payload.protection.state === 'string') {
+        await db.put('protection:' + childPublicKey, { ...msg.payload.protection, receivedAt: Date.now() }).catch(() => {})
       }
       send({ type: 'event', event: 'heartbeat:received', data: { ...msg.payload, childPublicKey, childDisplayName, currentApp, currentAppIcon } })
       break
@@ -1583,7 +1620,7 @@ async function handleHello (msg, conn, remoteKeyHex) {
     try {
       const meta = await db.get('policyMeta').catch(() => null)
       if (meta && meta.value && typeof meta.value.version === 'number') {
-        const signed = signMessage({ type: 'policy:ack', payload: { version: meta.value.version, hash: meta.value.hash, at: Date.now() } }, identity)
+        const signed = signMessage({ type: 'policy:ack', payload: { version: meta.value.version, hash: meta.value.hash, status: meta.value.outcome || 'received', reason: meta.value.reason || null, at: Date.now() } }, identity)
         conn.write(Buffer.from(JSON.stringify(signed) + '\n'))
       }
     } catch (e) {

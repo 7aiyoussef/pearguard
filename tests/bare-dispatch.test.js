@@ -96,11 +96,12 @@ describe('bare dispatch', () => {
 
       expect(mockDb.put).toHaveBeenCalledWith('policy', payload)
 
-      // native:setPolicy must come first so the native module receives the policy
-      // before the WebView reacts to policy:updated.
+      // native:applyPolicy must come first so the native module receives the policy
+      // before the WebView reacts to policy:updated. It carries the revision and
+      // hash so the native result can be matched to it (truthful Applied).
       expect(mockSend.mock.calls[0]).toEqual([{
-        method: 'native:setPolicy',
-        args: { json: JSON.stringify(payload) },
+        method: 'native:applyPolicy',
+        args: { json: JSON.stringify(payload), version: 1, hash: expect.stringMatching(/^[0-9a-f]{64}$/) },
       }])
       expect(mockSend.mock.calls[1]).toEqual([{
         type: 'event',
@@ -3231,7 +3232,7 @@ describe('app icons stay out of policy pushes', () => {
     expect(stripAppIcons({ version: 1 })).toEqual({ version: 1 })
   })
 
-  test('handlePolicyUpdate stores, hands native and relays the policy without icons', async () => {
+  test('handlePolicyUpdate stores and hands native the policy without icons', async () => {
     const stored = {}
     const db = {
       put: jest.fn(async (k, v) => { stored[k] = v }),
@@ -3245,13 +3246,11 @@ describe('app icons stay out of policy pushes', () => {
     await handlePolicyUpdate(payload, db, send, sendToAllParents, 'parent1')
 
     expect(stored.policy.apps.a).toEqual({ status: 'blocked' })
-    const native = send.mock.calls.find(([m]) => m.method === 'native:setPolicy')[0]
+    const native = send.mock.calls.find(([m]) => m.method === 'native:applyPolicy')[0]
     expect(native.args.json).not.toContain(ICON)
     expect(JSON.parse(native.args.json).apps.a).toEqual({ status: 'blocked' })
-    const relayed = sendToAllParents.mock.calls.map(([m]) => m).find((m) => m.type === 'policy:update')
-    expect(relayed.type).toBe('policy:update')
-    expect(relayed.payload.apps.a).toEqual({ status: 'blocked' })
-    expect(relayed.payload.apps.b).toEqual({ status: 'allowed' })
+    // One parent per child: nothing is relayed to other parents.
+    expect(sendToAllParents.mock.calls.find(([m]) => m.type === 'policy:update')).toBeUndefined()
   })
 
   test('child app:installed relays the icon to parents but keeps it out of its own policy', async () => {
@@ -3456,12 +3455,12 @@ describe('a stale push gets the child\'s current policy back', () => {
     expect(db.put).not.toHaveBeenCalled()
   })
 
-  test('equal or newer versions are stored as before and send nothing back', async () => {
+  test('equal or newer versions are stored and only acknowledged as Received', async () => {
     const db = makeDb({ policy: { childPublicKey: 'c1', version: 9, apps: {} } })
     const reply = jest.fn()
     await handlePolicyUpdate({ childPublicKey: 'c1', version: 9, apps: { b: { status: 'blocked' } } }, db, jest.fn(), jest.fn(), 'parent1', reply)
     await handlePolicyUpdate({ childPublicKey: 'c1', version: 10, apps: { b: { status: 'allowed' } } }, db, jest.fn(), jest.fn(), 'parent1', reply)
-    expect(reply).not.toHaveBeenCalled()
+    expect(reply.mock.calls.map(([, m]) => m.payload.status)).toEqual(['received', 'received'])
     expect(db._stored.policy.version).toBe(10)
   })
 
@@ -3789,18 +3788,14 @@ describe('the parent can tell whether the rules reached the phone', () => {
     expect(db._stored['policyAck:kid']).toEqual({ version: 5, at: 3000 })
   })
 
-  test('the child confirms every policy it stores, to every parent', async () => {
+  test('the child acknowledges a stored policy as Received only, to the sender', async () => {
     const db = makeDb({})
     const sendToAllParents = jest.fn()
-    await handlePolicyUpdate({ childPublicKey: 'kid', version: 7, apps: {} }, db, jest.fn(), sendToAllParents, 'parent1')
-    const acks = sendToAllParents.mock.calls.filter(([m]) => m.type === 'policy:ack')
-    expect(acks).toHaveLength(1)
-    expect(acks[0][0].payload.version).toBe(7)
-    // The relay to co-parents excludes the sender, which is why it cannot double
-    // as the confirmation: the parent waiting is the one it skips.
-    const relay = sendToAllParents.mock.calls.find(([m]) => m.type === 'policy:update')
-    expect(relay[1]).toBe('parent1')
-    expect(acks[0][1]).toBeUndefined()
+    const reply = jest.fn()
+    await handlePolicyUpdate({ childPublicKey: 'kid', version: 7, apps: {} }, db, jest.fn(), sendToAllParents, 'parent1', reply)
+    // Applied is only sent after Android confirms (native:policyResult).
+    expect(sendToAllParents.mock.calls.filter(([m]) => m.type === 'policy:ack')).toHaveLength(0)
+    expect(reply).toHaveBeenCalledWith('parent1', expect.objectContaining({ type: 'policy:ack', payload: expect.objectContaining({ version: 7, status: 'received' }) }))
   })
 
   test('a stale push is not confirmed, so the parent stays marked as waiting', async () => {
@@ -4476,8 +4471,7 @@ describe('handlePolicyUpdate skips a push identical to the enforced policy', () 
     const pushed = { ...current, apps: { 'com.a': { status: 'blocked', appName: 'A' } } }
     await handlePolicyUpdate(pushed, db, send, sendToAllParents, 'p1', jest.fn())
     expect(db.put).toHaveBeenCalledWith('policy', expect.objectContaining({ version: 4 }))
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ method: 'native:setPolicy' }))
-    expect(sendToAllParents).toHaveBeenCalledWith(expect.objectContaining({ type: 'policy:update' }), 'p1')
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ method: 'native:applyPolicy' }))
   })
 })
 

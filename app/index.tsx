@@ -198,19 +198,21 @@ function sendToWorklet (msg: object, pendingId?: number) {
 
 async function pushHeartbeatDataOnce () {
   try {
-    const [usageList, currentAppPackage, screenTime, appLimits] = await Promise.all([
+    const [usageList, currentAppPackage, screenTime, appLimits, protection] = await Promise.all([
       NativeModules.UsageStatsModule?.getDailyUsageAllEvents?.(),
       NativeModules.UsageStatsModule?.getLastForegroundPackage?.(),
       // Enforced budget (#179). Distinct from the raw sum below, which counts
       // PearGuard, phone/messaging and screen-time-exempt apps.
       NativeModules.UsageStatsModule?.getScreenTimeStatus?.().catch(() => null),
       NativeModules.UsageStatsModule?.getAppLimitStatus?.().catch(() => null),
+      // Family Control: protection health, separate from connection status.
+      NativeModules.UsageStatsModule?.getProtectionHealth?.().catch(() => null),
     ])
     const usage: { packageName: string; appName: string; secondsToday: number }[] = usageList || []
     const todayScreenTimeSeconds = usage.reduce((sum, a) => sum + (a.secondsToday || 0), 0)
     const foregroundEntry = currentAppPackage ? usage.find((a) => a.packageName === currentAppPackage) : null
     const currentApp = foregroundEntry ? foregroundEntry.appName : null
-    sendToWorklet({ method: 'heartbeat:updateData', args: { currentApp, currentAppPackage: currentAppPackage || null, todayScreenTimeSeconds, screenTime: screenTime || null, appLimits: appLimits || null } })
+    sendToWorklet({ method: 'heartbeat:updateData', args: { currentApp, currentAppPackage: currentAppPackage || null, todayScreenTimeSeconds, screenTime: screenTime || null, appLimits: appLimits || null, protection: protection || null } })
   } catch (e) {
     console.warn('[PearGuard] heartbeat data push failed:', e)
   }
@@ -1091,6 +1093,25 @@ export default function Root () {
                 PearGuardBGSync?.completeBGSync?.(true)
               }
               ;(_eventHandlers.get(msg.event) ?? []).forEach(fn => fn(msg.data))
+            } else if (msg.method === 'native:applyPolicy') {
+              // Family Control: apply, then report the native outcome back to the
+              // worklet, which acknowledges Applied / Degraded / Failed to the parent.
+              const { json, version, hash } = msg.args || {}
+              const report = (result: any) => sendToWorklet({ method: 'native:policyResult', args: { version, hash, ...result } })
+              const applyFn = NativeModules.UsageStatsModule?.applyPolicy
+              if (!applyFn) {
+                report({ ok: false, error: 'native_unavailable' })
+              } else {
+                Promise.resolve(applyFn(json, version, hash))
+                  .then((r: any) => report(r || { ok: false, error: 'native_error' }))
+                  .catch(() => report({ ok: false, error: 'native_error' }))
+              }
+              try {
+                const apps: Record<string, { status: string }> = JSON.parse(json)?.apps ?? {}
+                for (const [pkg, appData] of Object.entries(apps)) {
+                  if (appData.status === 'allowed') NativeModules.UsageStatsModule?.dismissOverlayForPackage?.(pkg)
+                }
+              } catch (_) {}
             } else if (msg.method === 'native:setPolicy') {
               // Write policy to SharedPreferences so native enforcement modules can read it
               NativeModules.UsageStatsModule?.setPolicy(msg.args.json)

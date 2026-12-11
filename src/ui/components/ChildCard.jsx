@@ -31,7 +31,7 @@ export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourI
   const {
     displayName, isOnline, currentApp, currentAppIcon, todayScreenTimeSeconds,
     bypassAlerts, pendingApprovals, pendingTimeRequests, locked, lockUntil, screenTime,
-    policyPending,
+    policyPending, policyStatus, protection,
   } = child;
 
   // A timed lock ends by itself, and when it ends is the one thing a parent
@@ -45,10 +45,21 @@ export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourI
   const hasAlerts = bypassAlerts > 0 || pendingApprovals > 0 || pendingTimeRequests > 0;
   const isPaused = child.pauseUntil && Date.now() < child.pauseUntil;
 
+  // A report older than 5 minutes is not trusted (same rule as src/protection.js).
+  const prot = protection && protection.measuredAt && Date.now() - protection.measuredAt < 5 * 60 * 1000
+    ? protection.state : 'unknown';
+
   let statusText = 'All good';
   let statusColor = colors.success;
   if (lockEndsAt) {
     statusText = `Locked until ${new Date(lockEndsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    statusColor = colors.error;
+  } else if (prot === 'disabled') {
+    // Family Control: protection is reported separately from being connected.
+    statusText = 'Protection is off on the phone';
+    statusColor = colors.error;
+  } else if (policyStatus && policyStatus.status === 'failed' && policyPending) {
+    statusText = 'Rules could not be applied on the phone';
     statusColor = colors.error;
   } else if (pendingApprovals > 0) {
     statusText = `${pendingApprovals} pending approval${pendingApprovals > 1 ? 's' : ''}`;
@@ -64,7 +75,16 @@ export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourI
     // The child has not confirmed the rules we hold. A parent who changes a rule
     // while the phone is off used to get no signal at all, and "All good" over a
     // change that has not landed is the worst of the options.
-    statusText = `Waiting for ${displayName}'s phone`;
+    statusText = policyStatus && policyStatus.status === 'received'
+      ? `Rules received, not yet applied`
+      : `Waiting for ${displayName}'s phone`;
+    statusColor = colors.text.secondary;
+  } else if (prot === 'degraded') {
+    statusText = 'Protection is limited on the phone';
+    statusColor = colors.secondary;
+  } else if (prot !== 'healthy') {
+    // Never "All good" without a recent report that protection is working.
+    statusText = 'Protection status unknown';
     statusColor = colors.text.secondary;
   }
 

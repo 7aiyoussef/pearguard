@@ -2,6 +2,7 @@
 //
 // Family Control Phase 1: parent-approved pairing and policy validation.
 const { createDispatch, handlePolicyUpdate, policyHash } = require('../src/bare-dispatch')
+const { protectionState, applyOutcome } = require('../src/protection')
 const { parseInviteLink, buildInviteLink } = require('../src/invite')
 const { generateKeypair } = require('../src/identity')
 const pairing = require('../src/pairing')
@@ -116,7 +117,7 @@ describe('child policy validation', () => {
     return { db, send: jest.fn(), reply: jest.fn() }
   }
   const apply = (t, p) => handlePolicyUpdate(p, t.db, t.send, null, parentKey, t.reply)
-  const nativeCalls = (t) => t.send.mock.calls.filter(([m]) => m.method === 'native:setPolicy').length
+  const nativeCalls = (t) => t.send.mock.calls.filter(([m]) => m.method === 'native:applyPolicy').length
   const lastAck = (t) => t.reply.mock.calls.at(-1)[1]
 
   test('a policy addressed to another device is rejected and not applied', async () => {
@@ -141,8 +142,7 @@ describe('child policy validation', () => {
     await apply(t, { ...p })
     await apply(t, { ...p })
     expect(nativeCalls(t)).toBe(1)
-    expect(lastAck(t).payload).toMatchObject({ version: 3, hash: policyHash(p) })
-    expect(lastAck(t).payload.status).toBeUndefined()
+    expect(lastAck(t).payload).toMatchObject({ version: 3, hash: policyHash(p), status: 'received' })
   })
 
   test('the same revision with different content is rejected', async () => {
@@ -170,7 +170,95 @@ describe('child policy validation', () => {
     local.apps.newapp = { status: 'pending' }
     await t.db.put('policy', local)
     await apply(t, { ...p })
-    expect(lastAck(t).payload.status).toBeUndefined()
+    expect(lastAck(t).payload.status).toBe('received')
     expect((await t.db.get('policy')).value.apps.newapp).toBeDefined()
+  })
+})
+
+describe('truthful acknowledgment', () => {
+  const child = generateKeypair()
+  const me = hex(child)
+  const parentKey = 'ab'.repeat(32)
+  const P = (v, st) => ({ version: v, childPublicKey: me, apps: { a: { status: st } } })
+
+  async function setup () {
+    const db = memDb({ identity: { publicKey: me, secretKey: 'x' } })
+    const send = jest.fn(); const reply = jest.fn(); const toParents = jest.fn()
+    const dispatch = createDispatch({ ...ctxFor(child, db, 'child'), send, sendToAllParents: toParents })
+    return { db, send, reply, toParents, dispatch }
+  }
+  const nativeMsg = (t) => t.send.mock.calls.map(([m]) => m).filter((m) => m.method === 'native:applyPolicy').at(-1)
+
+  test('receiving a policy acks Received only, and hands it to native with version and hash', async () => {
+    const t = await setup()
+    await handlePolicyUpdate(P(1, 'blocked'), t.db, t.send, t.toParents, parentKey, t.reply)
+    expect(t.reply.mock.calls.at(-1)[1].payload).toMatchObject({ version: 1, status: 'received' })
+    expect(t.toParents).not.toHaveBeenCalled()
+    expect(nativeMsg(t).args).toMatchObject({ version: 1, hash: policyHash(P(1, 'blocked')) })
+  })
+
+  test('native success with Accessibility on reports Applied to the parent', async () => {
+    const t = await setup()
+    await handlePolicyUpdate(P(1, 'blocked'), t.db, t.send, t.toParents, parentKey, t.reply)
+    const { version, hash } = nativeMsg(t).args
+    await t.dispatch('native:policyResult', { version, hash, ok: true, accessibility: true, serviceConnected: true })
+    expect(t.toParents.mock.calls.at(-1)[0].payload).toMatchObject({ version: 1, hash, status: 'applied' })
+    expect((await t.db.get('policyMeta')).value.outcome).toBe('applied')
+  })
+
+  test('native failure reports Failed; Accessibility off reports Degraded', async () => {
+    const t = await setup()
+    await handlePolicyUpdate(P(1, 'blocked'), t.db, t.send, t.toParents, parentKey, t.reply)
+    let { version, hash } = nativeMsg(t).args
+    await t.dispatch('native:policyResult', { version, hash, ok: false, error: 'persist_failed' })
+    expect(t.toParents.mock.calls.at(-1)[0].payload).toMatchObject({ status: 'failed', reason: 'persist_failed' })
+    await handlePolicyUpdate(P(2, 'allowed'), t.db, t.send, t.toParents, parentKey, t.reply)
+    ;({ version, hash } = nativeMsg(t).args)
+    await t.dispatch('native:policyResult', { version, hash, ok: true, accessibility: false, serviceConnected: false })
+    expect(t.toParents.mock.calls.at(-1)[0].payload).toMatchObject({ version: 2, status: 'degraded', reason: 'accessibility_off' })
+  })
+
+  test('a late native result for a superseded revision is ignored', async () => {
+    const t = await setup()
+    await handlePolicyUpdate(P(1, 'blocked'), t.db, t.send, t.toParents, parentKey, t.reply)
+    const old = nativeMsg(t).args
+    await handlePolicyUpdate(P(2, 'allowed'), t.db, t.send, t.toParents, parentKey, t.reply)
+    expect(await t.dispatch('native:policyResult', { version: old.version, hash: old.hash, ok: true, accessibility: true, serviceConnected: true })).toEqual({ ignored: true })
+    expect(t.toParents).not.toHaveBeenCalled()
+  })
+
+  test('a duplicate returns the stored outcome and is not applied again', async () => {
+    const t = await setup()
+    await handlePolicyUpdate(P(1, 'blocked'), t.db, t.send, t.toParents, parentKey, t.reply)
+    const { version, hash } = nativeMsg(t).args
+    await t.dispatch('native:policyResult', { version, hash, ok: true, accessibility: true, serviceConnected: true })
+    const applies = t.send.mock.calls.filter(([m]) => m.method === 'native:applyPolicy').length
+    await handlePolicyUpdate(P(1, 'blocked'), t.db, t.send, t.toParents, parentKey, t.reply)
+    expect(t.send.mock.calls.filter(([m]) => m.method === 'native:applyPolicy').length).toBe(applies)
+    expect(t.reply.mock.calls.at(-1)[1].payload).toMatchObject({ version: 1, status: 'applied' })
+  })
+})
+
+describe('protection health', () => {
+  const now = 1_000_000_000
+  const ok = { accessibility: true, serviceConnected: true, usageStats: true, policyVersion: 4, measuredAt: now - 1000 }
+  test('healthy only when everything is on and native holds the accepted revision', () => {
+    expect(protectionState(ok, { version: 4 }, now).state).toBe('healthy')
+    expect(protectionState(ok, { version: 5 }, now)).toMatchObject({ state: 'degraded', reasons: ['policy_not_applied'] })
+  })
+  test('Accessibility off is Disabled, a stopped service or missing usage access is Degraded', () => {
+    expect(protectionState({ ...ok, accessibility: false }, { version: 4 }, now).state).toBe('disabled')
+    expect(protectionState({ ...ok, serviceConnected: false }, { version: 4 }, now).state).toBe('degraded')
+    expect(protectionState({ ...ok, usageStats: false }, { version: 4 }, now).state).toBe('degraded')
+  })
+  test('no measurement or an old one is Unknown, never Healthy', () => {
+    expect(protectionState(null, { version: 4 }, now).state).toBe('unknown')
+    expect(protectionState({ ...ok, measuredAt: now - 10 * 60 * 1000 }, { version: 4 }, now).state).toBe('unknown')
+  })
+  test('apply outcomes', () => {
+    expect(applyOutcome({ ok: true, accessibility: true, serviceConnected: true }).status).toBe('applied')
+    expect(applyOutcome({ ok: true, accessibility: true, serviceConnected: false }).status).toBe('degraded')
+    expect(applyOutcome({ ok: false, error: 'not_adopted' })).toEqual({ status: 'failed', reason: 'not_adopted' })
+    expect(applyOutcome(undefined).status).toBe('failed')
   })
 })

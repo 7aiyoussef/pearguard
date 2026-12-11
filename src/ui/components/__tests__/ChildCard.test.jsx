@@ -83,3 +83,38 @@ test('an online child shows no last-seen time', () => {
   render(<ChildCard child={{ publicKey: 'pk', displayName: 'Sam', isOnline: true, lastSeen: Date.now() - 2 * 3600 * 1000 }} onPress={() => {}} onLockToggle={() => {}} />);
   expect(screen.queryByText(/seen .* ago/)).not.toBeInTheDocument();
 });
+
+// ── Family Control: protection is separate from connection ───────────────────
+
+const healthy = () => ({ state: 'healthy', measuredAt: Date.now() - 1000 });
+
+test('a connected child with no protection report is not "All good"', () => {
+  render(<ChildCard child={mockChild} onPress={() => {}} onLockToggle={() => {}} />);
+  expect(screen.queryByText('All good')).not.toBeInTheDocument();
+  expect(screen.getByText(/protection status unknown/i)).toBeInTheDocument();
+});
+
+test('a recent healthy report shows "All good"', () => {
+  render(<ChildCard child={{ ...mockChild, protection: healthy() }} onPress={() => {}} onLockToggle={() => {}} />);
+  expect(screen.getByText('All good')).toBeInTheDocument();
+});
+
+test('an old healthy report is treated as unknown', () => {
+  render(<ChildCard child={{ ...mockChild, protection: { state: 'healthy', measuredAt: Date.now() - 10 * 60 * 1000 } }} onPress={() => {}} onLockToggle={() => {}} />);
+  expect(screen.getByText(/protection status unknown/i)).toBeInTheDocument();
+});
+
+test('disabled protection is shown even while connected', () => {
+  render(<ChildCard child={{ ...mockChild, protection: { state: 'disabled', measuredAt: Date.now() } }} onPress={() => {}} onLockToggle={() => {}} />);
+  expect(screen.getByText(/protection is off/i)).toBeInTheDocument();
+});
+
+test('a failed apply is shown as not applied', () => {
+  render(<ChildCard child={{ ...mockChild, protection: healthy(), policyPending: true, policyStatus: { version: 3, status: 'failed' } }} onPress={() => {}} onLockToggle={() => {}} />);
+  expect(screen.getByText(/could not be applied/i)).toBeInTheDocument();
+});
+
+test('received but not applied is not shown as applied', () => {
+  render(<ChildCard child={{ ...mockChild, protection: healthy(), policyPending: true, policyStatus: { version: 3, status: 'received' } }} onPress={() => {}} onLockToggle={() => {}} />);
+  expect(screen.getByText(/received, not yet applied/i)).toBeInTheDocument();
+});

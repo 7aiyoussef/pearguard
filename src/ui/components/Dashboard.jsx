@@ -121,7 +121,16 @@ export default forwardRef(function Dashboard(_props, ref) {
           if (data.currentAppIcon != null) next.currentAppIcon = data.currentAppIcon;
           if (typeof data.todayScreenTimeSeconds === 'number') next.todayScreenTimeSeconds = data.todayScreenTimeSeconds;
           if (data.screenTime) next.screenTime = data.screenTime;
+          if (data.protection) next.protection = data.protection;
           return next;
+        }));
+      }),
+      window.onBareEvent('policy:status', (data) => {
+        setChildren((prev) => prev.map((c) => {
+          if (c.publicKey !== data.childPublicKey) return c;
+          const applied = data.status === 'applied' || data.status === 'degraded';
+          const confirmed = applied && data.version >= (c.policyVersion ?? -1);
+          return { ...c, policyStatus: data, ...(confirmed ? { ackedPolicyVersion: data.version, policyPending: false } : {}) };
         }));
       }),
       window.onBareEvent('child:timeRequest', (data) => {

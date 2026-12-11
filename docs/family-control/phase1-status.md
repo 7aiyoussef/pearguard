@@ -21,12 +21,28 @@ Base: upstream PearGuard `2aea5d2`. Branch: `phase1/secure-pairing`.
 - Removed: Windows/Linux client (`desktop/`), iPhone app (`ios/`), child "remove supervision" (leave) flow, rules export/import, detailed usage reports screen.
 - Kept on purpose: parent device backup in Settings. With the leave flow gone it is the only way to recover a child if the parent's phone is lost.
 
+## Truthful command lifecycle (this step)
+
+| Stage | Meaning | Where |
+|------|---------|-------|
+| Pending | Parent holds a revision the child has not confirmed | `children:list.policyPending` |
+| Received | Child validated and durably stored it (Hyperbee + `policyMeta`) | `policy:ack {status:'received'}` |
+| Applied | `UsageStatsModule.applyPolicy` committed it, read it back, the blocker's own `loadPolicy` returns that revision, Accessibility on and service running | `native:policyResult` → `policy:ack {status:'applied'}` |
+| Degraded | Same, but Accessibility off or service not running | `status:'degraded'` |
+| Failed | Invalid JSON, version mismatch, commit/read-back failure, not adopted, no native module | `status:'failed'` |
+
+The ack carries the revision and hash. A duplicate returns the stored outcome without applying again. A late native result for a superseded revision is ignored. A revision still at Received when the app restarts is handed to native again. The parent's card never says "All good" without a protection report less than 5 minutes old.
+
+Protection health (heartbeat `protection`): healthy / disabled / degraded / unknown, from Accessibility, usage access, blocker service, the native revision vs the accepted one, and the measurement time (`src/protection.js`).
+
+Also: `wipe-data` removed from the device-admin policies; `allowBackup=false` and `data_extraction_rules.xml` keep keys and policies out of cloud backup and device transfer.
+
+Evidence: unit tests (`tests/secure-pairing.test.js`, `ChildCard.test.jsx`); harness scenario `20-truthful-ack` with a SIMULATED native layer. Real Android adoption: NOT VERIFIED.
+
 ## Not done yet (Phase 1)
 
-- **Truthful Applied**: the ack is still sent when the worklet stores the policy, before Android's native layer confirms it. Next step.
-- Protection health in heartbeats (`enforcementActive` is still `null`).
 - Explicit "confirm this device" step in the parent UI.
-- `wipe-data` admin policy, Keystore for the identity, backup exclusions.
+- Android Keystore for the identity key.
 - Dormant backend code for removed screens (usage summaries, rules transfer) is still in `bare-dispatch.js`.
 - Real-device tests on two phones: NOT VERIFIED.
 

@@ -298,6 +298,7 @@ function dailyTotalsSignature(apps) {
 // 'heartbeat:send', which reads from this cache so heartbeats stay reliable
 // even when the RN JS thread is suspended (backgrounded child on Android).
 const heartbeatCache = {
+  protection: null,
   currentApp: null,
   currentAppPackage: null,
   todayScreenTimeSeconds: null,
@@ -313,6 +314,7 @@ const heartbeatCache = {
  * @returns {(method: string, args: any[]) => Promise<any>}
  */
 const { newPairingSecret, PAIRING_TTL_MS } = require('./pairing')
+const { protectionState, applyOutcome } = require('./protection')
 
 function createDispatch (ctx) {
   // Tell the child a request of theirs ran out of time: refresh whatever screen
@@ -444,6 +446,10 @@ function createDispatch (ctx) {
             // rather than as behind: a red flag on every existing pairing would
             // be worse than saying nothing.
             policyPending: policyVersion !== null && ackedPolicyVersion !== null && ackedPolicyVersion < policyVersion,
+            // Family Control command lifecycle for the latest revision the child
+            // reported on: received | applied | degraded | failed | rejected.
+            policyStatus: (await ctx.db.get('policyStatus:' + value.publicKey).catch(() => null))?.value || null,
+            protection: (await ctx.db.get('protection:' + value.publicKey).catch(() => null))?.value || null,
           }
           const exclusions = await getExclusions(ctx.db, value.publicKey)
           for await (const { value: report } of ctx.db.createReadStream({
@@ -1440,6 +1446,7 @@ function createDispatch (ctx) {
           // builds where the native method is absent — callers treat that as unknown.
           if ('screenTime' in args) heartbeatCache.screenTime = args.screenTime || null
           if ('appLimits' in args) heartbeatCache.appLimits = args.appLimits || null
+          if ('protection' in args) heartbeatCache.protection = args.protection || null
         }
         return { ok: true }
       }
@@ -1452,24 +1459,43 @@ function createDispatch (ctx) {
         }
       }
 
+      case 'native:policyResult': {
+        // The RN shell reports what Android's enforcement layer did with the
+        // policy the worklet handed it (UsageStatsModule.applyPolicy).
+        const r = args || {}
+        const metaRaw = await ctx.db.get('policyMeta').catch(() => null)
+        const meta = metaRaw && metaRaw.value
+        if (!meta || meta.version !== r.version || meta.hash !== r.hash) {
+          // Superseded by a newer revision while native was applying: ignore.
+          return { ignored: true }
+        }
+        const { status, reason } = applyOutcome(r)
+        await ctx.db.put('policyMeta', { ...meta, outcome: status, reason, outcomeAt: Date.now() })
+        if (ctx.sendToAllParents) {
+          await ctx.sendToAllParents({ type: 'policy:ack', payload: { version: meta.version, hash: meta.hash, status, reason, at: Date.now() } })
+        }
+        ctx.send({ type: 'event', event: 'policy:applyResult', data: { version: meta.version, status, reason } })
+        return { status, reason }
+      }
+
       case 'heartbeat:send': {
         // The child already ticks once a minute, so this is the sweep: no new
         // timer, and the child hears about an unanswered request within a minute
         // of the window lapsing rather than whenever it next opens a screen.
         await expireUnansweredRequests(ctx.db, 'req:', Date.now(), announceExpired)
-        // The countdown for a scheduled leave is checked, never timed: a live
-        // timer would not survive a force-stop or a reboot, and this has to.
         const identityRaw = await ctx.db.get('identity')
         const childPublicKey = identityRaw ? identityRaw.value.publicKey : null
+        const metaNow = await ctx.db.get('policyMeta').catch(() => null)
+        const protection = protectionState(heartbeatCache.protection, metaNow && metaNow.value, Date.now())
 
         const heartbeat = {
           type: 'heartbeat',
           payload: {
             childPublicKey,
             isOnline: true,
-            // TODO: enforcementActive should come from native:getEnforcementState via RN.
-            // Since we lack a synchronous callRN helper, default to null (unknown) for now.
-            enforcementActive: null,
+            // Protection health, separate from being online (src/protection.js).
+            protection,
+            enforcementActive: protection.state === 'healthy' ? true : protection.state === 'unknown' ? null : false,
             currentApp: heartbeatCache.currentApp,
             currentAppPackage: heartbeatCache.currentAppPackage,
             todayScreenTimeSeconds: heartbeatCache.todayScreenTimeSeconds,
@@ -2636,7 +2662,7 @@ async function handlePolicyUpdate (payload, db, send, sendToAllParents, senderKe
       : !!(existing && existing.value && stableStringify(payload) === stableStringify(existing.value))
     if (same) {
       // Duplicate: report the earlier outcome, apply nothing twice.
-      reply({ type: 'policy:ack', payload: { version: payload.version, hash: incomingHash, at: Date.now() } })
+      reply({ type: 'policy:ack', payload: { version: payload.version, hash: incomingHash, status: (meta && meta.outcome) || 'received', reason: (meta && meta.reason) || null, at: Date.now() } })
       return
     }
     if (meta && meta.hash) {
@@ -2648,30 +2674,13 @@ async function handlePolicyUpdate (payload, db, send, sendToAllParents, senderKe
   }
 
   await db.put('policy', payload)
-  await db.put('policyMeta', { version: payload.version, hash: incomingHash, at: Date.now() })
-  // Use method format (not event) so the RN shell routes this to
-  // NativeModules.UsageStatsModule.setPolicy() via the msg.method === 'native:setPolicy' branch
-  // in the bare IPC data handler (app/index.tsx ~line 162).
-  // Sending as a type:'event' would only forward it to the WebView, never to the native module.
-  send({ method: 'native:setPolicy', args: { json: JSON.stringify(payload) } })
+  await db.put('policyMeta', { version: payload.version, hash: incomingHash, at: Date.now(), outcome: 'received', reason: null })
+  // Received: the authenticated child has durably recorded the command. That is
+  // all this ack claims. Applied / Degraded / Failed follows only once Android's
+  // native layer reports back (native:policyResult).
+  reply({ type: 'policy:ack', payload: { version: payload.version, hash: incomingHash, status: 'received', at: Date.now() } })
+  send({ method: 'native:applyPolicy', args: { json: JSON.stringify(payload), version: payload.version, hash: incomingHash } })
   send({ type: 'event', event: 'policy:updated', data: payload })
-
-  // Relay the policy to all OTHER parents so co-parents stay in sync.
-  // The child is the policy sync hub - when any parent pushes a policy, the
-  // child stores it, enforces it, and relays it to the other parent(s).
-  if (sendToAllParents && senderKey) {
-    sendToAllParents({ type: 'policy:update', payload }, senderKey)
-  }
-
-  // Then tell every parent which version this device is actually enforcing.
-  // Until now a parent stored its edit, skipped the send when the child was
-  // offline and showed nothing either way, so "did that rule reach the phone?"
-  // had no answer anywhere in the app. The relay above cannot serve as the
-  // answer: it excludes the parent that sent the policy, which is exactly the
-  // one waiting to hear.
-  if (sendToAllParents) {
-    sendToAllParents({ type: 'policy:ack', payload: { version: payload.version, hash: incomingHash, at: Date.now() } })
-  }
 
   // Sync pending req:* entries with the new policy so ChildRequests shows the correct status.
   // This handles the case where app:decision was not delivered directly (e.g., child was offline
