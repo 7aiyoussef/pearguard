@@ -1,6 +1,8 @@
 import React from 'react';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, act } from '@testing-library/react';
 import InviteCard from '../InviteCard.jsx';
+
+jest.mock('qrcode', () => ({ toCanvas: jest.fn(() => Promise.resolve()) }));
 
 let connectedCb;
 
@@ -18,39 +20,30 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-// Drive the card into the 'connecting' state via the scan flow.
-async function startConnecting() {
-  window.callBare = jest.fn((method) => {
-    if (method === 'qr:scan') return Promise.resolve('pear://pearguard/coparent?t=abc');
-    if (method === 'acceptChildInvite') return Promise.resolve({ alreadyPaired: false });
-    return Promise.resolve();
-  });
+async function renderWith(invite) {
+  window.callBare = jest.fn((method) => method === 'invite:generate' ? Promise.resolve(invite) : Promise.resolve());
   render(<InviteCard onConnected={jest.fn()} onDismiss={jest.fn()} />);
-  await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: /Scan QR Code/i }));
-  });
-  // Flush the awaited qr:scan + acceptChildInvite promises.
-  await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+  await act(async () => { await Promise.resolve(); });
 }
 
-test('shows "Connecting to child..." after a scan resolves to a new pair', async () => {
-  await startConnecting();
-  expect(screen.getByText('Connecting to child...')).toBeInTheDocument();
+test('shows the parent QR code straight away, with no method picker', async () => {
+  await renderWith({ inviteLink: 'pear://pearguard/join?t=x', expiresAt: Date.now() + 600000 });
+  expect(window.callBare).toHaveBeenCalledWith('invite:generate');
+  expect(screen.getByText(/scan this code/i)).toBeInTheDocument();
+  expect(screen.queryByText(/Scan QR Code/i)).not.toBeInTheDocument();
 });
 
-test('falls out of the connecting state with an error after the timeout', async () => {
-  await startConnecting();
-  expect(screen.getByText('Connecting to child...')).toBeInTheDocument();
-  await act(async () => { jest.advanceTimersByTime(30000); });
-  expect(screen.getByText(/Timed out waiting for the child/i)).toBeInTheDocument();
-  expect(screen.queryByText('Connecting to child...')).not.toBeInTheDocument();
+test('an expired code is replaced by a New Code button', async () => {
+  await renderWith({ inviteLink: 'pear://pearguard/join?t=x', expiresAt: Date.now() + 1000 });
+  await act(async () => { jest.advanceTimersByTime(1500); });
+  expect(screen.getByText(/expired/i)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /New Code/i })).toBeInTheDocument();
 });
 
 test('a child:connected event invokes onConnected', async () => {
   const onConnected = jest.fn();
   window.callBare = jest.fn().mockResolvedValue(undefined);
   render(<InviteCard onConnected={onConnected} onDismiss={jest.fn()} />);
-  expect(typeof connectedCb).toBe('function');
   act(() => connectedCb({ publicKey: 'child-1' }));
   expect(onConnected).toHaveBeenCalledWith({ publicKey: 'child-1' });
 });

@@ -11,12 +11,9 @@
 // No back button (gestureEnabled: false in _layout.tsx).
 
 import { useState, useEffect, useRef } from 'react'
-import { View, Text, TouchableOpacity, StyleSheet, Linking, NativeModules, ActivityIndicator, Share, ScrollView } from 'react-native'
+import { View, Text, TouchableOpacity, StyleSheet, Linking, NativeModules, ActivityIndicator, ScrollView } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import ScannerModal from './QrScannerModal'
-import { SvgXml } from 'react-native-svg'
-// @ts-ignore - qrcode ships no types; only toString() is used here
-import QRCode from 'qrcode'
 import { getBareCaller } from './setup'
 import NativeIcon from './NativeIcon'
 import { BlockPicture, UsagePicture, SleepPicture } from '../src/rn-setup-pictures'
@@ -119,8 +116,6 @@ export default function ChildSetupScreen() {
   const [pairState, setPairState] = useState<'idle' | 'connecting' | 'error'>('idle')
   const [pairError, setPairError] = useState<string | null>(null)
   // Child-hosted invite for devices without a camera: the parent scans this.
-  const [childInvite, setChildInvite] = useState<{ link: string; svg: string } | null>(null)
-  const [childInviteLoading, setChildInviteLoading] = useState(false)
   const pairPollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const isBypassRecovery = source === 'bypass_recovery'
 
@@ -243,37 +238,6 @@ export default function ChildSetupScreen() {
     waitForParent(callBare)
   }
 
-  async function showChildInvite() {
-    setPairError(null)
-    const callBare = getBareCaller()
-    if (!callBare) {
-      setPairError('App not ready. Please wait a moment and try again.')
-      return
-    }
-    setChildInviteLoading(true)
-    try {
-      const { inviteLink } = await callBare('child-invite:generate', {})
-      const svg = await QRCode.toString(inviteLink, { type: 'svg', margin: 2, color: { dark: '#000000', light: '#ffffff' } })
-      setChildInvite({ link: inviteLink, svg })
-      waitForParent(callBare)
-    } catch (_e) {
-      setPairError('Failed to generate invite. Please try again.')
-    } finally {
-      setChildInviteLoading(false)
-    }
-  }
-
-  function hideChildInvite() {
-    if (pairPollRef.current) clearInterval(pairPollRef.current)
-    pairPollRef.current = null
-    setChildInvite(null)
-  }
-
-  function shareChildInvite() {
-    if (!childInvite) return
-    Share.share({ message: `Tap this link on the parent device to pair with PearGuard:\n\n${childInvite.link}` }).catch(() => {})
-  }
-
   function openSettings() {
     if (step === 3 || step === 4) return
     setPolling(true)
@@ -303,36 +267,6 @@ export default function ChildSetupScreen() {
           </View>
         ) : null}
       </ScrollView>
-    )
-  }
-
-  if (step === 4 && childInvite) {
-    return (
-      <View style={styles.container}>
-        <Text style={styles.stepLabel}>Step 4 of 4</Text>
-
-        <Text style={styles.title}>Pair with your parent</Text>
-        <Text style={styles.description}>
-          On the parent's device, open PearGuard, tap "Add Child" on the Dashboard and choose Scan. Then scan this code.
-        </Text>
-
-        <View style={styles.qrBox}>
-          <SvgXml xml={childInvite.svg} width={220} height={220} />
-        </View>
-
-        <TouchableOpacity style={styles.buttonPair} onPress={shareChildInvite} activeOpacity={0.8}>
-          <Text style={styles.buttonPairText}>Share Link Instead</Text>
-        </TouchableOpacity>
-
-        <View style={styles.waitingRow}>
-          <ActivityIndicator size="small" color={colors.text.muted} />
-          <Text style={styles.waitingText}>Waiting for parent to scan...</Text>
-        </View>
-
-        <TouchableOpacity style={styles.skipButton} onPress={hideChildInvite} activeOpacity={0.8}>
-          <Text style={styles.skipButtonText}>Back</Text>
-        </TouchableOpacity>
-      </View>
     )
   }
 
@@ -368,16 +302,6 @@ export default function ChildSetupScreen() {
               activeOpacity={0.8}
             >
               <Text style={styles.buttonPairText}>Scan Parent's QR Code</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.skipButton}
-              onPress={showChildInvite}
-              disabled={childInviteLoading}
-              activeOpacity={0.8}
-            >
-              {childInviteLoading
-                ? <ActivityIndicator size="small" color={colors.text.muted} />
-                : <Text style={styles.skipButtonText}>No camera? Show a code for your parent to scan</Text>}
             </TouchableOpacity>
           </>
         )}
@@ -444,7 +368,6 @@ const styles = StyleSheet.create({
   skipButtonText:   { color: colors.text.muted, fontSize: 14, fontFamily: fontFamily.regular },
   buttonPair:       { backgroundColor: colors.surface.tintedBlue, borderWidth: 1, borderColor: colors.accent, borderRadius: radius.lg, paddingVertical: 14, paddingHorizontal: spacing.lg, width: '100%', alignItems: 'center', marginBottom: spacing.base },
   buttonPairText:   { color: colors.accent, fontSize: 15, fontFamily: fontFamily.semibold },
-  qrBox:            { backgroundColor: '#ffffff', borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.xl },
   waitingRow:       { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   waitingText:      { color: colors.text.muted, fontSize: 13, fontFamily: fontFamily.regular },
   connectingBox:    { alignItems: 'center', gap: spacing.md, marginBottom: spacing.base },

@@ -6,17 +6,6 @@ import AvatarPicker from './AvatarPicker.jsx'
 import { pickPhoto } from './avatarUtils.js'
 import Button from './primitives/Button.jsx'
 import Collapsible from './primitives/Collapsible.jsx'
-import ChildInviteCard from './ChildInviteCard.jsx'
-
-// Wrong guesses at the leave screen cost the same wait as wrong guesses at the
-// block screen, so the child needs to be told how long rather than just refused.
-function waitMessage (ms) {
-  const mins = Math.ceil(ms / 60000)
-  if (ms < 60000) return `Too many tries. Wait ${Math.ceil(ms / 1000)} seconds and try again.`
-  if (mins < 60) return `Too many tries. Wait ${mins} minute${mins === 1 ? '' : 's'} and try again.`
-  const hours = Math.round(mins / 60)
-  return `Too many tries. Wait ${hours} hour${hours === 1 ? '' : 's'} and try again.`
-}
 
 export default function Profile({ mode }) {
   const { colors, typography, spacing, radius } = useTheme()
@@ -28,33 +17,14 @@ export default function Profile({ mode }) {
   const [photoLoading, setPhotoLoading] = useState(false)
   const [status, setStatus] = useState(null) // null | 'success' | 'error'
   const [pairState, setPairState] = useState('idle') // 'idle' | 'connecting' | 'success' | 'error'
-  // Child-side "remove supervision": needs a parent's PIN and then waits a day,
-  // during which the parent is told and can call it off. See
-  // proposals/2026-09-03-child-initiated-leave.md.
-  const [leaveOpen, setLeaveOpen] = useState(false)
-  const [leavePin, setLeavePin] = useState('')
-  const [leaveError, setLeaveError] = useState(null)
-  const [leaveState, setLeaveState] = useState(null) // null | { effectiveAt }
-  const [leaveLockedFor, setLeaveLockedFor] = useState(0)
   const [pairError, setPairError] = useState(null)
-  const [pairUiMode, setPairUiMode] = useState('initial') // 'initial' | 'methodPicker' | 'paste' | 'showQr'
+  const [pairUiMode, setPairUiMode] = useState('initial') // 'initial' | 'paste'
   const [pasteUrl, setPasteUrl] = useState('')
-  const [sharingLink, setSharingLink] = useState(false)
   const [parents, setParents] = useState([]) // child mode: list of paired parents
   const [pairedBanner, setPairedBanner] = useState(null) // string message or null
   const [parentsOpen, setParentsOpen] = useState(true)
   const pairDoneRef = useRef(false) // true once peer:paired fires; prevents acceptInvite overriding state
   const pairTimeoutRef = useRef(null) // fallback timer if peer:paired never fires
-
-  useEffect(() => {
-    if (mode !== 'child') return
-    window.callBare('leave:status')
-      .then((st) => {
-        if (st && st.scheduled) setLeaveState(st)
-        if (st && st.lockedForMs > 0) setLeaveLockedFor(st.lockedForMs)
-      })
-      .catch(() => {})
-  }, [mode])
 
   useEffect(() => {
     window.callBare('identity:getName')
@@ -193,23 +163,6 @@ export default function Profile({ mode }) {
     }
   }
 
-  async function handleShareLink() {
-    if (sharingLink) return
-    window.callBare('haptic:tap')
-    setSharingLink(true)
-    try {
-      const invite = await window.callBare('child-invite:generate')
-      if (!invite?.inviteLink) return
-      await window.callBare('share:text', {
-        text: `Tap this link on the parent device to pair with PearGuard:\n\n${invite.inviteLink}`,
-      })
-    } catch {
-      // silently fail; user can retry
-    } finally {
-      setSharingLink(false)
-    }
-  }
-
   async function handlePasteAndPair() {
     const url = pasteUrl.trim()
     if (!url) return
@@ -296,7 +249,7 @@ export default function Profile({ mode }) {
       {mode === 'child' && (
         <div style={{ marginTop: `${spacing.xl}px` }}>
           <Collapsible
-            title="Paired Parents"
+            title="Parent"
             icon="User"
             open={parentsOpen}
             onToggle={() => setParentsOpen((o) => !o)}
@@ -321,54 +274,19 @@ export default function Profile({ mode }) {
               </div>
             )}
 
-            {pairState === 'idle' && pairUiMode === 'initial' && (
-              <div style={{ display: 'flex', justifyContent: 'center' }}>
-                <Button onClick={() => { window.callBare('haptic:tap'); setPairUiMode('methodPicker'); }}>
-                  {parents.length > 0 ? 'Pair Another Parent' : 'Pair to Parent'}
+            {/* One parent per child (Family Control v1): pairing is offered only until a parent is paired. */}
+            {parents.length === 0 && pairState === 'idle' && pairUiMode === 'initial' && (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: `${spacing.sm}px` }}>
+                <Button icon="QrCode" onClick={() => { window.callBare('haptic:tap'); handlePair(); }}>
+                  Scan Parent's QR Code
                 </Button>
-              </div>
-            )}
-
-            {pairState === 'idle' && pairUiMode === 'methodPicker' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
-                <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>
-                  <Button style={{ flex: 1 }} icon="QrCode" onClick={() => { window.callBare('haptic:tap'); setPairUiMode('initial'); handlePair(); }}>
-                    Scan QR Code
-                  </Button>
-                  <Button style={{ flex: 1 }} icon="QrCode" onClick={() => { window.callBare('haptic:tap'); setPairUiMode('showQr'); }}>
-                    Show QR Code
-                  </Button>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: `${spacing.sm}px`, marginTop: `${spacing.xs}px` }}>
-                  <button
-                    onClick={handleShareLink}
-                    disabled={sharingLink}
-                    style={{ background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: sharingLink ? 'wait' : 'pointer', padding: 0, opacity: sharingLink ? 0.6 : 1 }}
-                  >
-                    {sharingLink ? 'Generating...' : 'Share Link'}
-                  </button>
-                  <span style={{ color: colors.text.muted, fontSize: '13px' }}>·</span>
-                  <button
-                    onClick={() => { window.callBare('haptic:tap'); setPairUiMode('paste'); }}
-                    style={{ background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
-                  >
-                    Paste Link
-                  </button>
-                </div>
                 <button
-                  onClick={() => setPairUiMode('initial')}
-                  style={{ background: 'none', border: 'none', color: colors.text.secondary, fontSize: '13px', cursor: 'pointer', padding: 0, alignSelf: 'center' }}
+                  onClick={() => { window.callBare('haptic:tap'); setPairUiMode('paste'); }}
+                  style={{ background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
                 >
-                  Cancel
+                  No camera? Paste the link
                 </button>
               </div>
-            )}
-
-            {pairState === 'idle' && pairUiMode === 'showQr' && (
-              <ChildInviteCard
-                onConnected={() => { setPairUiMode('initial') }}
-                onDismiss={() => setPairUiMode('initial')}
-              />
             )}
 
             {pairState === 'idle' && pairUiMode === 'paste' && (
@@ -382,7 +300,7 @@ export default function Profile({ mode }) {
                   autoFocus
                 />
                 <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>
-                  <Button style={{ flex: 1 }} variant="secondary" onClick={() => { setPairUiMode('methodPicker'); setPasteUrl(''); }}>Cancel</Button>
+                  <Button style={{ flex: 1 }} variant="secondary" onClick={() => { setPairUiMode('initial'); setPasteUrl(''); }}>Cancel</Button>
                   <Button style={{ flex: 1 }} onClick={() => { window.callBare('haptic:tap'); handlePasteAndPair(); }} disabled={!pasteUrl.trim()}>Pair</Button>
                 </div>
               </div>
@@ -405,94 +323,6 @@ export default function Profile({ mode }) {
                   </Button>
                 </div>
               </>
-            )}
-          </Collapsible>
-
-          <Collapsible
-            title="Remove supervision"
-            icon="SignOut"
-            open={leaveOpen}
-            onToggle={() => setLeaveOpen((o) => !o)}
-            maxHeight="420px"
-            colors={colors}
-            spacing={spacing}
-            radius={radius}
-          >
-            {leaveState ? (
-              <div>
-                <p style={{ fontSize: '13px', color: colors.text.secondary, marginTop: 0 }}>
-                  This device will stop being supervised on{' '}
-                  {new Date(leaveState.effectiveAt).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })}.
-                  Your parent has been told and can stop it.
-                </p>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  value={leavePin}
-                  onChange={(e) => { setLeavePin(e.target.value); setLeaveError(null) }}
-                  placeholder="Parent PIN"
-                  aria-label="Parent PIN to keep supervision"
-                  style={{
-                    width: '100%', padding: `${spacing.sm}px`, borderRadius: `${radius.md}px`,
-                    border: `1px solid ${colors.border}`, backgroundColor: colors.surface.card,
-                    color: colors.text.primary, marginBottom: `${spacing.sm}px`,
-                  }}
-                />
-                <Button
-                  variant="secondary"
-                  style={{ width: '100%' }}
-                  onClick={async () => {
-                    window.callBare('haptic:tap')
-                    const res = await window.callBare('leave:cancel', { pin: leavePin }).catch(() => ({ ok: false }))
-                    if (res && res.ok) { setLeaveState(null); setLeavePin(''); setLeaveError(null) }
-                    else setLeaveError('That PIN is not right.')
-                  }}
-                >
-                  Keep supervision
-                </Button>
-              </div>
-            ) : (
-              <div>
-                <p style={{ fontSize: '13px', color: colors.text.secondary, marginTop: 0 }}>
-                  This is for when a parent's phone is lost for good and nobody can unpair this
-                  device. It needs a parent's PIN, your parent is told straight away, and nothing
-                  changes for a day so they can stop it.
-                </p>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  value={leavePin}
-                  onChange={(e) => { setLeavePin(e.target.value); setLeaveError(null) }}
-                  placeholder="Parent PIN"
-                  aria-label="Parent PIN to remove supervision"
-                  style={{
-                    width: '100%', padding: `${spacing.sm}px`, borderRadius: `${radius.md}px`,
-                    border: `1px solid ${colors.border}`, backgroundColor: colors.surface.card,
-                    color: colors.text.primary, marginBottom: `${spacing.sm}px`,
-                  }}
-                />
-                <Button
-                  variant="danger"
-                  style={{ width: '100%' }}
-                  disabled={!leavePin.trim() || leaveLockedFor > 0}
-                  onClick={async () => {
-                    window.callBare('haptic:tap')
-                    const res = await window.callBare('leave:request', { pin: leavePin }).catch(() => ({ ok: false, reason: 'failed' }))
-                    if (res && res.ok) { setLeaveState(res); setLeavePin(''); setLeaveError(null) }
-                    else if (res && res.reason === 'no-pin') setLeaveError('No parent PIN is set on this device.')
-                    else if (res && res.lockedForMs > 0) setLeaveError(waitMessage(res.lockedForMs))
-                    else setLeaveError('That PIN is not right.')
-                  }}
-                >
-                  Start removing supervision
-                </Button>
-              </div>
-            )}
-            {leaveLockedFor > 0 && !leaveError && (
-              <p role="status" style={{ fontSize: '13px', color: colors.text.secondary, marginBottom: 0 }}>{waitMessage(leaveLockedFor)}</p>
-            )}
-            {leaveError && (
-              <p role="alert" style={{ fontSize: '13px', color: colors.error, marginBottom: 0 }}>{leaveError}</p>
             )}
           </Collapsible>
 

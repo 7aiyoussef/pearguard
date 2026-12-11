@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 import Button from './primitives/Button.jsx';
@@ -8,7 +8,6 @@ import AppsTab from './AppsTab.jsx';
 import ActivityTab from './ActivityTab.jsx';
 import RulesTab from './RulesTab.jsx';
 import AdvancedTab from './AdvancedTab.jsx';
-import UsageReports from './UsageReports.jsx';
 import Modal from './primitives/Modal.jsx';
 import Input from './primitives/Input.jsx';
 import GrantTimeModal from './GrantTimeModal.jsx';
@@ -35,7 +34,6 @@ export default function ChildDetail({ child, initialTab, onBack }) {
     });
     return () => unsub();
   }, []);
-  const [showReports, setShowReports] = useState(() => !!window.__pearScreenshotShowReports);
   const [confirmLock, setConfirmLock] = useState(false);
   const [locked, setLocked] = useState(child.locked || false);
   const [lockMessage, setLockMessage] = useState('');
@@ -44,7 +42,6 @@ export default function ChildDetail({ child, initialTab, onBack }) {
   // Free-time / holiday pause — suspend all enforcement until pauseUntil.
   const [pauseOpen, setPauseOpen] = useState(false);
   const [pauseUntil, setPauseUntil] = useState(child.pauseUntil || 0);
-  const [leaveAt, setLeaveAt] = useState(child.leaveEffectiveAt || 0);
   const isPaused = pauseUntil && Date.now() < pauseUntil;
 
   function onLockButtonClick() {
@@ -76,24 +73,6 @@ export default function ChildDetail({ child, initialTab, onBack }) {
   function openPause() {
     window.callBare('haptic:tap');
     setPauseOpen(true);
-  }
-
-  // Android back gesture: close UsageReports sub-view
-  const backHandler = useCallback(() => {
-    if (showReports) {
-      setShowReports(false);
-      return true;
-    }
-    return false;
-  }, [showReports]);
-
-  useEffect(() => {
-    window.__registerBackHandler?.(backHandler);
-    return () => window.__unregisterBackHandler?.(backHandler);
-  }, [backHandler]);
-
-  if (showReports) {
-    return <UsageReports childPublicKey={child.publicKey} onBack={() => setShowReports(false)} />;
   }
 
   const ActiveComponent = TAB_COMPONENTS[tab] || UsageTab;
@@ -146,37 +125,6 @@ export default function ChildDetail({ child, initialTab, onBack }) {
 
       </div>
 
-      {/* The child asked to remove supervision. This is the one place the parent
-          can say no, so it sits above the tabs rather than inside one. */}
-      {leaveAt > Date.now() && (
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: `${spacing.sm}px`,
-          padding: `${spacing.md}px ${spacing.base}px`,
-          backgroundColor: `${colors.error}22`,
-          borderBottom: `1px solid ${colors.error}44`,
-        }}>
-          <Icon name="Warning" size={20} color={colors.error} />
-          <div style={{ flex: 1 }}>
-            <div style={{ ...typography.body, fontWeight: '600', color: colors.error }}>
-              {child.displayName} asked to remove supervision
-            </div>
-            <div style={{ ...typography.caption, color: colors.text.secondary }}>
-              Happens {new Date(leaveAt).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })} unless you stop it
-            </div>
-          </div>
-          <Button
-            variant="secondary"
-            onClick={async () => {
-              window.callBare('haptic:tap');
-              await window.callBare('child:cancelLeave', { childPublicKey: child.publicKey }).catch(() => {});
-              setLeaveAt(0);
-            }}
-          >
-            Stop it
-          </Button>
-        </div>
-      )}
-
       {/* Sub-tabs */}
       <div style={{
         display: 'flex', overflowX: 'auto', justifyContent: 'center',
@@ -211,7 +159,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
       {/* Content */}
       <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
         {tab === 'usage' ? (
-          <UsageTab childPublicKey={child.publicKey} onShowReports={() => setShowReports(true)} />
+          <UsageTab childPublicKey={child.publicKey} />
         ) : tab === 'advanced' ? (
           <AdvancedTab child={child} onUnpair={onBack} />
         ) : (

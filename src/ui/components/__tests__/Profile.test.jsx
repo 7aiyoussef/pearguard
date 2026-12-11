@@ -26,32 +26,37 @@ beforeEach(() => {
   window.onBareEvent = jest.fn().mockReturnValue(() => {});
 });
 
-// Click the initial "Pair to Parent" button, then the "Scan QR Code" button
-// in the method picker. Matches the new three-mode pair UI.
+// One pairing method: the child scans the parent's QR code.
+const PAIR = /scan parent's qr code/i;
 function openQrFlow() {
-  fireEvent.click(screen.getByText(/pair to parent/i));
-  fireEvent.click(screen.getByText(/scan qr code/i));
+  fireEvent.click(screen.getByText(PAIR));
 }
 
 // ── Parent mode ───────────────────────────────────────────────────────────────
 
-test('parent mode: does not show Pair to Parent button', () => {
+test('parent mode: does not show the child pairing button', () => {
   render(<Profile mode="parent" />);
-  expect(screen.queryByText(/pair to parent/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(PAIR)).not.toBeInTheDocument();
 });
 
 // ── Child mode — idle state ───────────────────────────────────────────────────
 
-test('child mode: shows Pair to Parent button', () => {
+test('child mode: shows the scan button', () => {
   render(<Profile mode="child" />);
-  expect(screen.getByText(/pair to parent/i)).toBeInTheDocument();
+  expect(screen.getByText(PAIR)).toBeInTheDocument();
 });
 
-test('child mode: Pair to Parent opens method picker with QR and Paste options', () => {
+test('child mode: offers no QR of its own (one pairing method)', () => {
   render(<Profile mode="child" />);
-  fireEvent.click(screen.getByText(/pair to parent/i));
-  expect(screen.getByText(/scan qr code/i)).toBeInTheDocument();
-  expect(screen.getByText(/paste link/i)).toBeInTheDocument();
+  expect(screen.queryByText(/show qr code/i)).not.toBeInTheDocument();
+  expect(screen.getByText(/paste the link/i)).toBeInTheDocument();
+});
+
+test('child mode: a child that already has a parent is not offered pairing', async () => {
+  setupCallBare({ 'children:list': [{ publicKey: 'p1', displayName: 'Mum', isOnline: true }] });
+  render(<Profile mode="child" />);
+  expect(await screen.findByText('Mum')).toBeInTheDocument();
+  expect(screen.queryByText(PAIR)).not.toBeInTheDocument();
 });
 
 // ── Child mode — QR happy path ────────────────────────────────────────────────
@@ -101,7 +106,7 @@ test('child mode: alreadyPaired result shows banner and returns to idle', async 
   expect(await screen.findByText(/already paired with this parent/i)).toBeInTheDocument();
   // UI returns to idle, not stuck on "Pairing in progress..."
   expect(screen.queryByText(/pairing in progress/i)).not.toBeInTheDocument();
-  expect(screen.getByText(/pair to parent/i)).toBeInTheDocument();
+  expect(screen.getByText(PAIR)).toBeInTheDocument();
 });
 
 // ── Child mode — cancel ───────────────────────────────────────────────────────
@@ -112,17 +117,15 @@ test('child mode: cancel returns to idle silently', async () => {
   render(<Profile mode="child" />);
   openQrFlow();
 
-  expect(await screen.findByText(/pair to parent/i)).toBeInTheDocument();
+  expect(await screen.findByText(PAIR)).toBeInTheDocument();
   expect(screen.queryByText(/cancelled/i)).not.toBeInTheDocument();
 });
 
-test('child mode: method picker Cancel link returns to initial idle', () => {
+test('child mode: paste Cancel returns to the scan button', () => {
   render(<Profile mode="child" />);
-  fireEvent.click(screen.getByText(/pair to parent/i));
-  // Cancel link under the two method buttons
+  fireEvent.click(screen.getByText(/paste the link/i));
   fireEvent.click(screen.getByText(/^cancel$/i));
-  expect(screen.getByText(/pair to parent/i)).toBeInTheDocument();
-  expect(screen.queryByText(/scan qr code/i)).not.toBeInTheDocument();
+  expect(screen.getByText(PAIR)).toBeInTheDocument();
 });
 
 // ── Child mode — error ────────────────────────────────────────────────────────
@@ -145,7 +148,7 @@ test('child mode: Try Again resets to idle', async () => {
   await screen.findByText(/try again/i);
 
   fireEvent.click(screen.getByText(/try again/i));
-  expect(screen.getByText(/pair to parent/i)).toBeInTheDocument();
+  expect(screen.getByText(PAIR)).toBeInTheDocument();
 });
 
 test('child mode: permission denied shows error message', async () => {
@@ -164,8 +167,7 @@ test('child mode: permission denied shows error message', async () => {
 
 test('child mode: Paste from Clipboard opens paste input', () => {
   render(<Profile mode="child" />);
-  fireEvent.click(screen.getByText(/pair to parent/i));
-  fireEvent.click(screen.getByText(/paste link/i));
+  fireEvent.click(screen.getByText(/paste the link/i));
   expect(screen.getByPlaceholderText(/pear:\/\/pearguard\/join/i)).toBeInTheDocument();
 });
 
@@ -173,8 +175,7 @@ test('child mode: paste + Pair calls acceptInvite with pasted URL', async () => 
   setupCallBare({ 'acceptInvite': {} });
 
   render(<Profile mode="child" />);
-  fireEvent.click(screen.getByText(/pair to parent/i));
-  fireEvent.click(screen.getByText(/paste link/i));
+  fireEvent.click(screen.getByText(/paste the link/i));
 
   const input = screen.getByPlaceholderText(/pear:\/\/pearguard\/join/i);
   fireEvent.change(input, { target: { value: 'pear://pearguard/join?t=pasted' } });
@@ -188,8 +189,7 @@ test('child mode: paste + Pair calls acceptInvite with pasted URL', async () => 
 
 test('child mode: paste Pair button is disabled when input is empty', () => {
   render(<Profile mode="child" />);
-  fireEvent.click(screen.getByText(/pair to parent/i));
-  fireEvent.click(screen.getByText(/paste link/i));
+  fireEvent.click(screen.getByText(/paste the link/i));
   const pairBtn = screen.getByRole('button', { name: /^pair$/i });
   expect(pairBtn).toBeDisabled();
 });

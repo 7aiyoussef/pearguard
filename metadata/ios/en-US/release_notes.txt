@@ -1,5 +1,0 @@
-PearGuard - What's New
-
-Bug Fixes
-  - A parent's phone and a child's phone on mobile data can now connect to each other. Before, some networks left them stuck trying to reach each other and they never linked up
-  - Tapping an invite link while PearGuard is already open no longer reloads the app partway through, so joining a child or co-parent finishes properly

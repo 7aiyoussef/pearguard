@@ -3,17 +3,10 @@ import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 import Button from './primitives/Button.jsx';
 import Modal from './primitives/Modal.jsx';
-import RulesTransferModal from './RulesTransferModal.jsx';
 
 export default function AdvancedTab({ child, onUnpair }) {
   const { colors, spacing, typography, radius } = useTheme();
-  const [transferMode, setTransferMode] = useState(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
-
-  function openTransfer(mode) {
-    window.callBare('haptic:tap');
-    setTransferMode(mode);
-  }
 
   async function handleRemove() {
     window.callBare('haptic:tap');
@@ -52,16 +45,6 @@ export default function AdvancedTab({ child, onUnpair }) {
 
   return (
     <div style={{ padding: `${spacing.base}px`, display: 'flex', flexDirection: 'column', gap: `${spacing.lg}px` }}>
-      <Section title="Rules Transfer" colors={colors} spacing={spacing} typography={typography} radius={radius}>
-        <p style={{ ...typography.body, color: colors.text.muted, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>
-          Export {child.displayName}'s rules to a JSON file, or import rules from another child.
-        </p>
-        <div style={{ display: 'flex', gap: `${spacing.sm}px`, justifyContent: 'center' }}>
-          <Button variant="secondary" icon="Export" onClick={() => openTransfer('export')} style={{ flex: 1 }}>Export</Button>
-          <Button variant="secondary" icon="DownloadSimple" onClick={() => openTransfer('import')} style={{ flex: 1 }}>Import</Button>
-        </div>
-      </Section>
-
       {archives.length > 0 && (
         <Section title="Restore Kept Rules" colors={colors} spacing={spacing} typography={typography} radius={radius}>
           <p style={{ ...typography.body, color: colors.text.muted, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>
@@ -122,12 +105,6 @@ export default function AdvancedTab({ child, onUnpair }) {
         This will remove {child.displayName} from your dashboard. You'll need to re-pair to monitor this device again.
       </Modal>
 
-      <RulesTransferModal
-        visible={transferMode !== null}
-        mode={transferMode || 'export'}
-        child={child}
-        onClose={() => setTransferMode(null)}
-      />
     </div>
   );
 }

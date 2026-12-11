@@ -865,11 +865,8 @@ export default function Root () {
       }
 
       // Load and start the Bare worklet
-      const bareModule = isAndroid
-        ? require('../assets/bare-universal.bundle')
-        : (Constants.isDevice
-            ? require('../assets/bare-ios.bundle')
-            : require('../assets/bare-ios-sim.bundle'))
+      // Android only (Family Control).
+      const bareModule = require('../assets/bare-universal.bundle')
       const bundleAsset = Asset.fromModule(bareModule)
       await bundleAsset.downloadAsync()
       const source = await fetch(bundleAsset.localUri!).then(r => r.text())

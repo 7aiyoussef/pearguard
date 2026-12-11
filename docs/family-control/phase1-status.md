@@ -14,12 +14,20 @@ Base: upstream PearGuard `2aea5d2`. Branch: `phase1/secure-pairing`.
 | Relay | Off by default (`relay:enabled` must be explicitly true). | `tests/relay.test.js` |
 | APK build | `.github/workflows/android-apk.yml` builds a debug APK on GitHub. | NOT VERIFIED until the first run |
 
+## Simplification (agreed with the owner)
+
+- One parent per child: a child with a parent refuses another (`acceptInvite` and `handleHello`). Co-parent invite route removed.
+- One pairing method: the parent shows a QR code (or shares the same link); the child scans it. Child-hosted QR removed.
+- Removed: Windows/Linux client (`desktop/`), iPhone app (`ios/`), child "remove supervision" (leave) flow, rules export/import, detailed usage reports screen.
+- Kept on purpose: parent device backup in Settings. With the leave flow gone it is the only way to recover a child if the parent's phone is lost.
+
 ## Not done yet (Phase 1)
 
 - **Truthful Applied**: the ack is still sent when the worklet stores the policy, before Android's native layer confirms it. Next step.
 - Protection health in heartbeats (`enforcementActive` is still `null`).
 - Explicit "confirm this device" step in the parent UI.
-- Removing co-parent UI, `wipe-data` admin policy, Keystore for the identity, backup exclusions.
+- `wipe-data` admin policy, Keystore for the identity, backup exclusions.
+- Dormant backend code for removed screens (usage summaries, rules transfer) is still in `bare-dispatch.js`.
 - Real-device tests on two phones: NOT VERIFIED.
 
 ## Known pre-existing failure

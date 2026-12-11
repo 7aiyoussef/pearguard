@@ -185,7 +185,6 @@ async function init (dataDir, attempt = 0) {
     joinTopic, sendToPeer, sendToAllParents, sodium, knownPeerKeys,
     onModeChange: (m) => { mode = m },
     getMode: () => mode,
-    onLeaveDue: () => commitScheduledLeave(),
     harness: !!globalThis.__PEARGUARD_HARNESS,
     resetParentConnection: (identityKey) => {
       if (identityKey) parentPeers.delete(identityKey)
@@ -756,73 +755,6 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
 
   // Dispatch verified peer message by type
   switch (msg.type) {
-    case 'leave:scheduled':
-      // The child started its own countdown. Only a child says this, and only
-      // about itself.
-      if (mode === 'parent') {
-        const effectiveAt = msg.payload && msg.payload.effectiveAt
-        if (typeof effectiveAt === 'number') {
-          await db.put('leavePending:' + msg.from, { effectiveAt, requestedAt: msg.payload.requestedAt || Date.now(), at: Date.now() })
-          const peerRec = await db.get('peers:' + msg.from).catch(() => null)
-          const childDisplayName = peerRec?.value?.displayName || 'Your child'
-          const nowMs = Date.now()
-          await db.put('alert:' + msg.from + ':' + nowMs, {
-            id: 'leave_scheduled:' + nowMs,
-            type: 'leave_scheduled',
-            timestamp: nowMs,
-            appDisplayName: childDisplayName + ' asked to remove supervision',
-            childPublicKey: msg.from,
-            childDisplayName,
-            effectiveAt,
-          })
-          send({ type: 'event', event: 'child:leaveScheduled', data: { childPublicKey: msg.from, childDisplayName, effectiveAt } })
-        }
-      }
-      break
-
-    case 'leave:cancelled':
-      if (mode === 'parent') {
-        await db.del('leavePending:' + msg.from).catch(() => {})
-        send({ type: 'event', event: 'child:leaveCancelled', data: { childPublicKey: msg.from } })
-      }
-      break
-
-    case 'leave:cancel':
-      // A parent called off the leave this device scheduled.
-      if (mode === 'child') {
-        await db.del('leaveScheduled').catch(() => {})
-        log('[bare] a parent cancelled the scheduled leave')
-        send({ type: 'event', event: 'leave:cancelled', data: { by: 'parent' } })
-      }
-      break
-
-    case 'leave:committed':
-      // The child freed itself. Drop our records for it, but do NOT write a
-      // blocked: entry the way child:unpair does: this was not a removal, and
-      // the family may well want to pair again. The child rotates its identity
-      // anyway, so it comes back as a new peer.
-      if (mode === 'parent') {
-        const peerRec = await db.get('peers:' + msg.from).catch(() => null)
-        const childDisplayName = peerRec?.value?.displayName || 'Your child'
-        const nowMs = Date.now()
-        await db.del('peers:' + msg.from).catch(() => {})
-        await db.del('policy:' + msg.from).catch(() => {})
-        await deleteAppIcons(db, msg.from).catch(() => {})
-        await db.del('policyAck:' + msg.from).catch(() => {})
-        await db.del('leavePending:' + msg.from).catch(() => {})
-        knownPeerKeys.delete(msg.from)
-        await db.put('alert:' + msg.from + ':' + nowMs, {
-          id: 'leave_committed:' + nowMs,
-          type: 'leave_committed',
-          timestamp: nowMs,
-          appDisplayName: childDisplayName + ' removed supervision',
-          childPublicKey: msg.from,
-          childDisplayName,
-        })
-        send({ type: 'event', event: 'child:left', data: { childPublicKey: msg.from, childDisplayName } })
-      }
-      break
-
     case 'policy:ack':
       if (mode === 'parent') {
         const ack = msg.payload || {}
@@ -1300,21 +1232,6 @@ async function resetChildDevice () {
   send({ type: 'event', event: 'child:reset', data: {} })
 }
 
-/**
- * The countdown on a child-scheduled leave has run out. Tell whichever parents
- * are listening BEFORE wiping, since afterwards there is nothing left to tell
- * them with, then free the device.
- */
-async function commitScheduledLeave () {
-  log('[bare] scheduled leave is due; freeing this device')
-  try {
-    await sendToAllParents({ type: 'leave:committed', payload: { at: Date.now() } })
-  } catch (e) {
-    console.warn('[bare] could not tell parents about the leave:', e.message)
-  }
-  await resetChildDevice()
-}
-
 // Pairing proofs for a hello to a peer we have not paired with yet (empty for a
 // known peer, or when this device holds no unexpired invite secret).
 async function helloPairProofs (remoteKeyHex) {
@@ -1391,7 +1308,14 @@ async function handleHello (msg, conn, remoteKeyHex) {
   if (!existingRecord) {
     const myIdentityHex = b4a.toString(identity.publicKey, 'hex')
     const wantRole = mode === 'parent' ? 'child' : 'parent'
-    if (peerIdentityKeyHex === remoteKeyHex && msg.payload.mode === wantRole) {
+    // One parent per child: a child that already has a parent pairs with no other.
+    let childHasParent = false
+    if (mode === 'child') {
+      for await (const { value } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
+        if (value && value.publicKey && value.publicKey !== peerIdentityKeyHex) { childHasParent = true; break }
+      }
+    }
+    if (!childHasParent && peerIdentityKeyHex === remoteKeyHex && msg.payload.mode === wantRole) {
       pairMatch = matchHello(await pendingSecrets(db, Date.now()), msg.payload.pairProofs, peerIdentityKeyHex, myIdentityHex)
     }
     if (!pairMatch) {

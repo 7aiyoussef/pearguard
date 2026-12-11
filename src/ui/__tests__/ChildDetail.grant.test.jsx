@@ -8,7 +8,6 @@ jest.mock('../components/AppsTab.jsx', () => () => null);
 jest.mock('../components/ActivityTab.jsx', () => () => null);
 jest.mock('../components/RulesTab.jsx', () => () => null);
 jest.mock('../components/AdvancedTab.jsx', () => () => null);
-jest.mock('../components/UsageReports.jsx', () => () => null);
 
 import ChildDetail from '../components/ChildDetail.jsx';
 
