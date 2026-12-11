@@ -260,7 +260,7 @@ export default function Settings() {
 
   // Connection / relay state. `relayStatus` is null until the worklet answers, and
   // stays null on a worklet that has no relay at all.
-  const [relayEnabled, setRelayEnabled] = useState(true);
+  const [relayEnabled, setRelayEnabled] = useState(false);
   const [relayStatus, setRelayStatus] = useState(null);
 
   useEffect(() => {
@@ -295,7 +295,7 @@ export default function Settings() {
       .then((s) => {
         if (!s) return;
         setRelayStatus(s);
-        setRelayEnabled(s.enabled !== false);
+        setRelayEnabled(s.enabled === true);
       })
       .catch(() => {});
   }, []);

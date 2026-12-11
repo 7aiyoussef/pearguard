@@ -42,7 +42,9 @@ const RELAY_PREF_KEY = 'relay:enabled'
  * a choice, not the default.
  */
 function relayEnabledFromPref (value) {
-  return value !== false
+  // Family Control: OFF unless the user turns it on. The relay is operated by
+  // PeerLoom LLC and its use by this fork has not been authorised.
+  return value === true
 }
 
 /**

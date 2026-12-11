@@ -2027,8 +2027,8 @@ describe('bare dispatch', () => {
       expect(saved.version).toBe(2)
 
       expect(mockSendToPeer).toHaveBeenCalledWith('noise1', expect.objectContaining({
-        type: 'app:decision',
-        payload: expect.objectContaining({ packageName: 'com.example.app', decision: 'allowed' }),
+        type: 'policy:update',
+        payload: expect.objectContaining({ version: 2, apps: { 'com.example.app': { status: 'allowed' } } }),
       }))
     })
 
@@ -2505,7 +2505,7 @@ describe('bare dispatch', () => {
 
       expect(requestRows(db)[0].status).toBe('approved')
       expect(db._stored['policy:childpk1'].apps['com.mojang'].status).toBe('allowed')
-      expect(sendToPeer).toHaveBeenCalledWith('noise-abc', expect.objectContaining({ type: 'app:decision' }))
+      expect(sendToPeer).toHaveBeenCalledWith('noise-abc', expect.objectContaining({ type: 'policy:update' }))
     })
 
     test('a batch sync raises one request per new app, and none at first pairing', async () => {
@@ -3434,8 +3434,8 @@ describe('a stale push gets the child\'s current policy back', () => {
     }
   }
 
-  test('older version: nothing stored, current copy sent to the sender without icons', async () => {
-    const current = { childPublicKey: 'c1', version: 9, apps: { a: { status: 'allowed', iconBase64: 'AAAA' } }, settings: { autoApproveNewApps: true } }
+  test('older version: nothing stored, the sender is told which revision the child holds', async () => {
+    const current = { childPublicKey: 'c1', version: 9, apps: { a: { status: 'allowed' } } }
     const db = makeDb({ policy: current })
     const send = jest.fn()
     const reply = jest.fn()
@@ -3445,12 +3445,8 @@ describe('a stale push gets the child\'s current policy back', () => {
     expect(reply).toHaveBeenCalledTimes(1)
     const [to, msg] = reply.mock.calls[0]
     expect(to).toBe('parent1')
-    expect(msg.type).toBe('policy:update')
-    expect(msg.payload.version).toBe(9)
-    expect(msg.payload.apps.a).toEqual({ status: 'allowed' })
-    expect(msg.payload.settings).toEqual({ autoApproveNewApps: true })
-    // and the parent side takes it, since it is strictly newer than what it pushed
-    expect(shouldAcceptRelayedPolicy({ version: 7 }, msg.payload)).toBe(true)
+    expect(msg.type).toBe('policy:ack')
+    expect(msg.payload).toMatchObject({ version: 7, status: 'rejected', reason: 'stale_revision', currentVersion: 9 })
   })
 
   test('a reply failure is swallowed and the stale push still ignored', async () => {

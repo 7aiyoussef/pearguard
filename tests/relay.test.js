@@ -32,12 +32,12 @@ describe('relay key constant', () => {
 })
 
 describe('relayEnabledFromPref', () => {
-  test('defaults to on when the pref was never written', () => {
-    expect(relayEnabledFromPref(undefined)).toBe(true)
-    expect(relayEnabledFromPref(null)).toBe(true)
+  test('defaults to off when the pref was never written', () => {
+    expect(relayEnabledFromPref(undefined)).toBe(false)
+    expect(relayEnabledFromPref(null)).toBe(false)
   })
 
-  test('only an explicit false turns it off', () => {
+  test('only an explicit true turns it on', () => {
     expect(relayEnabledFromPref(false)).toBe(false)
     expect(relayEnabledFromPref(true)).toBe(true)
   })

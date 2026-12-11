@@ -312,6 +312,8 @@ const heartbeatCache = {
  * @param {object} ctx — { db, identity, swarm, peers }
  * @returns {(method: string, args: any[]) => Promise<any>}
  */
+const { newPairingSecret, PAIRING_TTL_MS } = require('./pairing')
+
 function createDispatch (ctx) {
   // Tell the child a request of theirs ran out of time: refresh whatever screen
   // they are on, and post the notification saying they can ask again.
@@ -656,7 +658,8 @@ function createDispatch (ctx) {
         // Record this topic as a pending invite so handleHello can bind it to the
         // child's peer record even if Hyperswarm delivers an empty info.topics[] on
         // the accepted connection (#147 follow-up).
-        await ctx.db.put('pendingInviteTopic:' + topicHex, { topicHex, createdAt: Date.now() }).catch(() => {})
+        const pairingSecret = newPairingSecret()
+        await ctx.db.put('pendingInviteTopic:' + topicHex, { topicHex, createdAt: Date.now(), secret: pairingSecret })
 
         // Join the swarm topic (parent listens for child connections)
         await ctx.joinTopic(topicHex)
@@ -670,9 +673,9 @@ function createDispatch (ctx) {
 
         // Build and return the invite link
         const { buildInviteLink } = require('./invite')
-        const inviteLink = buildInviteLink({ parentPublicKey, swarmTopic: topicHex, role: 'p' })
+        const inviteLink = buildInviteLink({ parentPublicKey, swarmTopic: topicHex, role: 'p', pairingSecret })
 
-        return { inviteLink, inviteString: inviteLink, qrData: inviteLink, swarmTopic: topicHex, parentPublicKey }
+        return { inviteLink, inviteString: inviteLink, qrData: inviteLink, swarmTopic: topicHex, parentPublicKey, expiresAt: Date.now() + PAIRING_TTL_MS }
       }
 
       case 'child-invite:generate': {
@@ -691,14 +694,15 @@ function createDispatch (ctx) {
         const topicHex = topicBuf.toString('hex')
         const childPublicKey = Buffer.from(ctx.identity.publicKey).toString('hex')
 
-        await ctx.db.put('pendingInviteTopic:' + topicHex, { topicHex, createdAt: Date.now(), role: 'c' }).catch(() => {})
+        const pairingSecret = newPairingSecret()
+        await ctx.db.put('pendingInviteTopic:' + topicHex, { topicHex, createdAt: Date.now(), role: 'c', secret: pairingSecret })
 
         await ctx.joinTopic(topicHex)
 
         const { buildInviteLink } = require('./invite')
-        const inviteLink = buildInviteLink({ childPublicKey, swarmTopic: topicHex, role: 'c' })
+        const inviteLink = buildInviteLink({ childPublicKey, swarmTopic: topicHex, role: 'c', pairingSecret })
 
-        return { inviteLink, inviteString: inviteLink, qrData: inviteLink, swarmTopic: topicHex, childPublicKey }
+        return { inviteLink, inviteString: inviteLink, qrData: inviteLink, swarmTopic: topicHex, childPublicKey, expiresAt: Date.now() + PAIRING_TTL_MS }
       }
 
       case 'acceptInvite': {
@@ -710,12 +714,13 @@ function createDispatch (ctx) {
           throw new Error('This is a child device QR code. Use the Add Child → Scan option on the parent device.')
         }
 
-        const { parentPublicKey, swarmTopic } = parsed
+        const { parentPublicKey, swarmTopic, pairingSecret } = parsed
+        if (!pairingSecret) throw new Error('This invite is from an older version. Ask the parent to create a new one.')
 
         // Store/refresh the pendingParent entry so handleHello can bind the
         // incoming connection to the new invite's topic even if we already have
         // a peers: entry from a prior pair.
-        await ctx.db.put('pendingParent:' + parentPublicKey, { publicKey: parentPublicKey, swarmTopic, ts: Date.now() })
+        await ctx.db.put('pendingParent:' + parentPublicKey, { publicKey: parentPublicKey, swarmTopic, ts: Date.now(), secret: pairingSecret })
 
         // Always join the new swarm topic. A parent that issued a fresh invite
         // after rotating topics won't be reachable on the old one, so even when
@@ -746,9 +751,10 @@ function createDispatch (ctx) {
           throw new Error('This is a parent device QR code. Use Profile → Pair to Parent on the child device.')
         }
 
-        const { childPublicKey, swarmTopic } = parsed
+        const { childPublicKey, swarmTopic, pairingSecret } = parsed
+        if (!pairingSecret) throw new Error('This QR code is from an older version. Create a new one on the child device.')
 
-        await ctx.db.put('pendingChild:' + childPublicKey, { publicKey: childPublicKey, swarmTopic, ts: Date.now() })
+        await ctx.db.put('pendingChild:' + childPublicKey, { publicKey: childPublicKey, swarmTopic, ts: Date.now(), secret: pairingSecret })
 
         await ctx.joinTopic(swarmTopic)
 
@@ -2130,7 +2136,9 @@ function createDispatch (ctx) {
           const peerRecord = await ctx.db.get('peers:' + childPublicKey).catch(() => null)
           const noiseKey = peerRecord && peerRecord.value && peerRecord.value.noiseKey
           if (noiseKey) {
-            ctx.sendToPeer(noiseKey, { type: 'app:decision', payload: { packageName, decision: d } })
+            // Send the whole revisioned policy, not a bare app:decision, so the
+            // child validates the revision and the ack refers to this edit.
+            ctx.sendToPeer(noiseKey, { type: 'policy:update', payload: policy })
           }
         } catch (_e) {
           // child offline — policy stored; will be sent on next reconnect
@@ -2711,11 +2719,33 @@ function stableStringify (value) {
   return JSON.stringify(value)
 }
 
+// Hash of a policy as the parent authored it (icons stripped, keys sorted).
+// The child records it with the revision it accepted, so a re-send of the same
+// revision can be told apart from a different policy claiming that revision.
+function policyHash (policy) {
+  const out = Buffer.alloc(32)
+  require('sodium-native').crypto_generichash(out, Buffer.from(stableStringify(stripAppIcons(policy))))
+  return out.toString('hex')
+}
+
 async function handlePolicyUpdate (payload, db, send, sendToAllParents, senderKey, replyToSender) {
-  if (typeof payload.version !== 'number' || !payload.childPublicKey) {
+  const reply = (msg) => {
+    if (!replyToSender || !senderKey) return
+    try { replyToSender(senderKey, msg) } catch (e) { console.warn('[bare] could not reply to parent', senderKey.slice(0, 8), e.message) }
+  }
+  if (!payload || !Number.isInteger(payload.version) || payload.version < 0 || !payload.childPublicKey) {
     console.warn('[bare] policy:update ignored: invalid payload (missing version or childPublicKey)')
     return
   }
+  // Target validation: a policy addressed to another device is never applied.
+  const idRaw = await db.get('identity').catch(() => null)
+  const myKey = idRaw && idRaw.value && idRaw.value.publicKey
+  if (myKey && payload.childPublicKey !== myKey) {
+    console.warn('[bare] policy:update rejected: addressed to', String(payload.childPublicKey).slice(0, 8), 'not this device')
+    reply({ type: 'policy:ack', payload: { version: payload.version, status: 'rejected', reason: 'wrong_target', at: Date.now() } })
+    return
+  }
+  const incomingHash = policyHash(JSON.parse(JSON.stringify(payload)))
 
   // Merge pinHashes so that each parent's PIN survives the other parent's policy push.
   // If the incoming payload has legacy pinHash but no pinHashes (sender running old code),
@@ -2724,29 +2754,20 @@ async function handlePolicyUpdate (payload, db, send, sendToAllParents, senderKe
     payload.pinHashes = { [senderKey]: payload.pinHash }
   }
   const existing = await db.get('policy').catch(() => null)
-  const existingVersion = (existing && existing.value && typeof existing.value.version === 'number')
-    ? existing.value.version
+  const metaRaw = await db.get('policyMeta').catch(() => null)
+  const meta = metaRaw && metaRaw.value && typeof metaRaw.value.version === 'number' ? metaRaw.value : null
+  const existingVersion = meta ? meta.version
+    : (existing && existing.value && typeof existing.value.version === 'number') ? existing.value.version
     : -1
   // Reject pushes older than what we already have. A parent reconnecting with
   // stale local state (its co-parent edited while it was offline) would otherwise
   // overwrite the newer policy and the relay would propagate the rollback to
   // every other parent.
   if (payload.version < existingVersion) {
-    console.warn('[bare] policy:update ignored: stale version', payload.version, '<', existingVersion, 'from', senderKey?.slice(0, 8))
-    // Dropping the push silently left the parent behind: its copy is older than
-    // ours, so every further edit it makes is also rejected until its counter
-    // happens to overtake, and it never finds out (2026-09-03, "7 < 9"). Hand it
-    // our current copy instead. It is strictly newer, so the parent's
-    // shouldAcceptRelayedPolicy takes it and the parent is current in one round
-    // trip; its rejected edit shows up as reverted in its own UI rather than as
-    // silently lost.
-    if (replyToSender && senderKey && existing && existing.value) {
-      try {
-        replyToSender(senderKey, { type: 'policy:update', payload: stripAppIcons(existing.value) })
-      } catch (e) {
-        console.warn('[bare] could not send current policy back to parent', senderKey.slice(0, 8), e.message)
-      }
-    }
+    console.warn('[bare] policy:update rejected: stale revision', payload.version, '<', existingVersion, 'from', senderKey?.slice(0, 8))
+    // Tell the parent which revision we hold. The parent is the only author, so
+    // it re-issues its intended policy above that revision (bare.js policy:ack).
+    reply({ type: 'policy:ack', payload: { version: payload.version, status: 'rejected', reason: 'stale_revision', currentVersion: existingVersion, at: Date.now() } })
     return
   }
   const existingPinHashes = (existing && existing.value && existing.value.pinHashes) || {}
@@ -2763,19 +2784,25 @@ async function handlePolicyUpdate (payload, db, send, sendToAllParents, senderKe
   // the policy we already enforce. Re-storing, re-applying and relaying that to
   // every other parent changed nothing. The sender still gets an ack, since
   // its "waiting for the phone" indicator keys on it.
-  if (existing && existing.value && payload.version === existingVersion &&
-      stableStringify(payload) === stableStringify(existing.value)) {
-    if (replyToSender && senderKey) {
-      try {
-        replyToSender(senderKey, { type: 'policy:ack', payload: { version: payload.version, at: Date.now() } })
-      } catch (e) {
-        console.warn('[bare] could not ack unchanged policy to parent', senderKey.slice(0, 8), e.message)
-      }
+  if (payload.version === existingVersion) {
+    const same = meta && meta.hash
+      ? meta.hash === incomingHash
+      : !!(existing && existing.value && stableStringify(payload) === stableStringify(existing.value))
+    if (same) {
+      // Duplicate: report the earlier outcome, apply nothing twice.
+      reply({ type: 'policy:ack', payload: { version: payload.version, hash: incomingHash, at: Date.now() } })
+      return
     }
-    return
+    if (meta && meta.hash) {
+      // Same revision, different content: never silently replace an applied policy.
+      console.warn('[bare] policy:update rejected: revision', payload.version, 'already applied with a different hash')
+      reply({ type: 'policy:ack', payload: { version: payload.version, hash: incomingHash, status: 'rejected', reason: 'revision_conflict', currentVersion: existingVersion, at: Date.now() } })
+      return
+    }
   }
 
   await db.put('policy', payload)
+  await db.put('policyMeta', { version: payload.version, hash: incomingHash, at: Date.now() })
   // Use method format (not event) so the RN shell routes this to
   // NativeModules.UsageStatsModule.setPolicy() via the msg.method === 'native:setPolicy' branch
   // in the bare IPC data handler (app/index.tsx ~line 162).
@@ -2797,7 +2824,7 @@ async function handlePolicyUpdate (payload, db, send, sendToAllParents, senderKe
   // answer: it excludes the parent that sent the policy, which is exactly the
   // one waiting to hear.
   if (sendToAllParents) {
-    sendToAllParents({ type: 'policy:ack', payload: { version: payload.version, at: Date.now() } })
+    sendToAllParents({ type: 'policy:ack', payload: { version: payload.version, hash: incomingHash, at: Date.now() } })
   }
 
   // Sync pending req:* entries with the new policy so ChildRequests shows the correct status.
@@ -3906,4 +3933,4 @@ function handleIncomingAppUninstalled (payload, childPublicKey, ...rest) {
   return withPolicyLock(childPublicKey, () => handleIncomingAppUninstalledUnlocked(payload, childPublicKey, ...rest))
 }
 
-module.exports = { getAppIcon, getAppIcons, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, isRequestUnanswered, expireUnansweredRequests, stripAppIcons, shouldAcceptRelayedPolicy, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, applyScreenTimeBonus, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite }
+module.exports = { policyHash, getAppIcon, getAppIcons, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, isRequestUnanswered, expireUnansweredRequests, stripAppIcons, shouldAcceptRelayedPolicy, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, applyScreenTimeBonus, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite }

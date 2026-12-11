@@ -51,6 +51,7 @@ describe('pairing', () => {
     const inviteLink = buildInviteLink({
       parentPublicKey: Buffer.from(parentKp.publicKey).toString('hex'),
       swarmTopic: topic,
+      pairingSecret: 'ab'.repeat(32),
     })
 
     const childKp = generateKeypair()
