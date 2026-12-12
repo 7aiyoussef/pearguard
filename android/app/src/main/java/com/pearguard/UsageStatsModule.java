@@ -1236,6 +1236,73 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
     }
 
     /**
+     * Family Control: the 32-byte key the worklet uses to seal the identity
+     * secret (src/identity-store.js). It is stored only wrapped by a
+     * non-exportable AES-256-GCM key in the Android Keystore, in a private
+     * preferences file excluded from backups (data_extraction_rules.xml).
+     * Resolves { key: hex } or { error: code }; never rejects.
+     */
+    @ReactMethod
+    public void getStorageKey(Promise promise) {
+        final String ALIAS = "family_control_storage_v1";
+        WritableMap r = Arguments.createMap();
+        SharedPreferences sp = reactContext.getSharedPreferences("FamilyControlKeys", Context.MODE_PRIVATE);
+        String wrapped = sp.getString("wrapped_storage_key", null);
+        try {
+            java.security.KeyStore ks = java.security.KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            if (!ks.containsAlias(ALIAS)) {
+                if (wrapped != null) {
+                    // The wrapping key is gone but a wrapped key exists: never
+                    // replace it, or a sealed identity becomes unreadable for good.
+                    r.putString("error", "keystore_key_missing");
+                    promise.resolve(r);
+                    return;
+                }
+                javax.crypto.KeyGenerator kg = javax.crypto.KeyGenerator.getInstance(
+                    android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+                kg.init(new android.security.keystore.KeyGenParameterSpec.Builder(ALIAS,
+                        android.security.keystore.KeyProperties.PURPOSE_ENCRYPT | android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build());
+                kg.generateKey();
+            }
+            javax.crypto.SecretKey wrapKey = (javax.crypto.SecretKey) ks.getKey(ALIAS, null);
+            byte[] dataKey;
+            if (wrapped == null) {
+                dataKey = new byte[32];
+                new java.security.SecureRandom().nextBytes(dataKey);
+                javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                c.init(javax.crypto.Cipher.ENCRYPT_MODE, wrapKey);
+                byte[] iv = c.getIV();
+                byte[] ct = c.doFinal(dataKey);
+                String value = android.util.Base64.encodeToString(iv, android.util.Base64.NO_WRAP) + ":"
+                    + android.util.Base64.encodeToString(ct, android.util.Base64.NO_WRAP);
+                if (!sp.edit().putString("wrapped_storage_key", value).commit()) {
+                    r.putString("error", "persist_failed");
+                    promise.resolve(r);
+                    return;
+                }
+            } else {
+                String[] parts = wrapped.split(":");
+                byte[] iv = android.util.Base64.decode(parts[0], android.util.Base64.NO_WRAP);
+                byte[] ct = android.util.Base64.decode(parts[1], android.util.Base64.NO_WRAP);
+                javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                c.init(javax.crypto.Cipher.DECRYPT_MODE, wrapKey, new javax.crypto.spec.GCMParameterSpec(128, iv));
+                dataKey = c.doFinal(ct);
+            }
+            StringBuilder hex = new StringBuilder();
+            for (byte b : dataKey) hex.append(String.format("%02x", b));
+            r.putString("key", hex.toString());
+        } catch (Exception e) {
+            r.putString("error", wrapped != null ? "unwrap_failed" : "keystore_unavailable");
+        }
+        promise.resolve(r);
+    }
+
+    /**
      * Family Control: protection health, measured now. Separate from connection
      * status: a connected child can still be unprotected.
      */

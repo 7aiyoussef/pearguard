@@ -73,7 +73,7 @@ function waitEvent (inst, match, timeout = 60000) {
 }
 
 function init (inst, debug = false) {
-  inst.child.send({ in: { method: 'init', dataDir: inst.dataDir, debug } })
+  inst.child.send({ in: { method: 'init', dataDir: inst.dataDir, debug, ...(inst.storageKey !== undefined && { storageKey: inst.storageKey }) } })
   return waitEvent(inst, (m) => m.event === 'ready', 20000)
 }
 

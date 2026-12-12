@@ -275,6 +275,26 @@ function consumePendingNavigation (): Promise<void> {
 
 // ── HTML builder ──────────────────────────────────────────────────────────────
 
+// Family Control: the worklet seals the identity secret with a key kept wrapped
+// by the Android Keystore. Fetched once per app start; on any failure the init
+// still goes ahead (without a key), and the worklet never overwrites a sealed
+// identity it cannot open.
+let _storageKeyPromise: Promise<{ key?: string; error?: string }> | null = null
+function getStorageKey (): Promise<{ key?: string; error?: string }> {
+  if (!_storageKeyPromise) {
+    const fn = Platform.OS === 'android' ? NativeModules.UsageStatsModule?.getStorageKey : null
+    _storageKeyPromise = fn
+      ? Promise.resolve(fn()).then((r: any) => r || { error: 'native_error' }).catch(() => ({ error: 'native_error' }))
+      : Promise.resolve({ error: 'unsupported' })
+  }
+  return _storageKeyPromise
+}
+function sendInit (dataDir: string) {
+  getStorageKey().then(({ key, error }) => {
+    sendToWorklet({ method: 'init', dataDir, debug: __DEV__, storageKey: key || null, storageKeyError: error || null })
+  })
+}
+
 function buildHtml (appBundleJs: string): string {
   return [
     '<!DOCTYPE html>',
@@ -862,7 +882,7 @@ export default function Root () {
       // but the event handlers from the old mount are stale — set dbReady directly here).
       if (_workletStarted && _worklet) {
         setDbReady(true)
-        sendToWorklet({ method: 'init', dataDir, debug: __DEV__ })
+        sendInit(dataDir)
         return
       }
 
@@ -1174,7 +1194,7 @@ export default function Root () {
       }
 
       // When bare.js loads, it emits 'bareReady' — then we call init
-      onEvent('bareReady', () => sendToWorklet({ method: 'init', dataDir, debug: __DEV__ }))
+      onEvent('bareReady', () => sendInit(dataDir))
 
       // When init completes, bare emits 'ready' — dispatch is now initialized.
       // Handshake done: cancel the watchdog and reset its respawn budget so a
@@ -1305,7 +1325,7 @@ export default function Root () {
         _handshakeTimer = setTimeout(() => {
           if (_dbReady) return
           console.warn('[RN] handshake watchdog: no ready after', HANDSHAKE_TIMEOUT_MS, 'ms — re-sending init')
-          sendToWorklet({ method: 'init', dataDir, debug: __DEV__ })
+          sendInit(dataDir)
           _handshakeTimer = setTimeout(() => {
             if (_dbReady) return
             if (_handshakeRespawns >= MAX_HANDSHAKE_RESPAWNS) {

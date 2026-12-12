@@ -42,7 +42,6 @@ Evidence: unit tests (`tests/secure-pairing.test.js`, `ChildCard.test.jsx`); har
 ## Not done yet (Phase 1)
 
 - Explicit "confirm this device" tap on the parent: skipped at the owner's request (simple pairing). The parent's deliberate, expiring, single-use QR is the approval.
-- Android Keystore for the identity key.
 - Real-device tests on two phones: NOT VERIFIED.
 
 ## Known pre-existing failure
@@ -63,3 +62,9 @@ All screens (parent, child, setup, block screen, notifications, alerts) are in A
 - New alerts on the parent (with a phone notification): protection turned off or limited (on the change only), and a child phone not connected for an hour (once per offline stretch). `src/health-alerts.js`.
 - Parent screens: Home and Settings in the bar (About opens from Settings). Per child: Apps, Usage, Alerts, Settings. The Rules tab (schedules, daily screen-time cap, contacts) is hidden; its code is kept so it can come back.
 - Harness: `21-two-children`.
+
+## Identity key sealed with Android Keystore
+
+`UsageStatsModule.getStorageKey` keeps a random 32-byte storage key wrapped by a non-exportable AES-256-GCM key (`family_control_storage_v1`) in the Android Keystore, in the `FamilyControlKeys` preferences (excluded from backups). The shell passes it to the worklet at `init`; `src/identity-store.js` stores the identity secret sealed (libsodium secretbox). An existing plaintext record is sealed on the first start that has a key, then the append-only log is compacted so the plaintext block is gone. If a sealed record cannot be opened (Keystore key missing or wrong), the worklet stops and the UI says so; it never overwrites the identity, and Android keeps enforcing the last applied policy natively. Parent backups still export the secret in clear (by design: they must open on another phone).
+
+Evidence: `tests/identity-store.test.js`; harness `22-sealed-identity` (plaintext gone after compaction, reopens with its key, refuses without it, identity intact). On a real phone: NOT VERIFIED.

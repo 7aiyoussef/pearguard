@@ -2376,7 +2376,15 @@ function createDispatch (ctx) {
         }
         const { buildBackup } = require('./backup')
         const json = buildBackup({
-          identity: identityRaw.value,
+          // The stored record may be sealed to this phone's Keystore; a backup
+          // must open on another phone, so export the secret from memory.
+          identity: (() => {
+            const v = { ...identityRaw.value }
+            delete v.secretKeyEnc
+            const mem = ctx.identity && ctx.identity.secretKey
+            if (mem) v.secretKey = typeof mem === 'string' ? mem : Buffer.from(mem).toString('hex')
+            return v
+          })(),
           profile: profileRaw ? profileRaw.value : null,
           parentSettings: settingsRaw ? settingsRaw.value : null,
           parentPolicy: parentPolicyRaw ? parentPolicyRaw.value : null,

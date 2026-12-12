@@ -28,6 +28,7 @@ const { getAppIcon, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeli
 const { describeBypassReason } = require('./bypass-reasons')
 const { RELAY_PUBLIC_KEY, RELAY_PREF_KEY, relayEnabledFromPref, relayThroughFor, relayingDht, lastDirectFailure, relayDialCount } = require('./relay')
 const { signMessage, verifyMessage } = require('./message')
+const { parseStorageKey, identityRecord, loadIdentity } = require('./identity-store')
 const { pendingSecrets, proofsFor, matchHello, pairingProof } = require('./pairing')
 const { protectionAlert, unreachableAlert } = require('./health-alerts')
 const { createLineDecoder } = require('./line-decoder')
@@ -42,6 +43,7 @@ let mode         = null   // 'parent' | 'child' | null
 let dispatch     = null   // method dispatch function
 let _initialized = false  // guard against re-running init on component remount
 let _dataDir     = null   // Absolute data dir (set in init); used by storage breakdown/reclaim
+let _storageKey  = null   // Family Control: Keystore-wrapped key that seals the identity secret
 let _rebuildBusy = null   // Promise while reclaim is running, null otherwise; gates handlers
 let _inflightHandlers = 0 // Active handleDispatch + handlePeerMessage calls; reclaim waits for 0
 let _dispatchCtx = null   // Captured ctx object so storage rebuild can swap db reference
@@ -87,6 +89,8 @@ BareKit.IPC.on('data', chunk => {
       // Electron). Absent flag => stay quiet, so a host that forgets to pass it
       // fails safe into production behaviour rather than shipping verbose logs.
       setLogEnabled(msg.debug === true)
+      _storageKey = parseStorageKey(msg.storageKey)
+      if (msg.storageKeyError) console.warn('[bare] no Keystore storage key:', msg.storageKeyError)
       init(msg.dataDir).catch(e => console.error('[bare] init error:', e.message))
     } else {
       handleDispatch(msg.method, msg.args ?? [], msg.id)
@@ -143,18 +147,24 @@ async function init (dataDir, attempt = 0) {
 
   // Load or generate identity
   const storedIdentity = await db.get('identity')
+  let compactAfterSeal = false
   if (storedIdentity) {
-    identity = {
-      publicKey: b4a.from(storedIdentity.value.publicKey, 'hex'),
-      secretKey: b4a.from(storedIdentity.value.secretKey, 'hex'),
+    const loaded = loadIdentity(storedIdentity.value, _storageKey)
+    if (loaded.error) {
+      // Sealed, but the Keystore key is missing or wrong. Never overwrite the
+      // record: Android keeps enforcing the last applied policy natively.
+      console.error('[bare] identity is sealed and cannot be opened:', loaded.error)
+      send({ type: 'event', event: 'identity:locked', data: { reason: loaded.error } })
+      throw new Error('identity locked')
+    }
+    identity = loaded.keypair
+    if (loaded.rewrite) {
+      await db.put('identity', loaded.rewrite)
+      compactAfterSeal = true
     }
   } else {
     identity = generateKeypair()
-    await db.put('identity', {
-      publicKey: b4a.toString(identity.publicKey, 'hex'),
-      secretKey: b4a.toString(identity.secretKey, 'hex'),
-      createdAt: Date.now(),
-    })
+    await db.put('identity', identityRecord(identity, _storageKey, { createdAt: Date.now() }))
   }
 
   // Load mode
@@ -490,6 +500,16 @@ async function init (dataDir, attempt = 0) {
     mode,
     pairedKeys: [...knownPeerKeys],
   }})
+
+  // The identity was just sealed: Hyperbee is append-only, so the old plaintext
+  // block is still in the log. Compact it away (keeping every live key).
+  if (compactAfterSeal) {
+    setTimeout(() => {
+      rebuildLocalDb({ keepAll: true })
+        .then(() => log('[bare] identity sealed; log compacted'))
+        .catch((e) => console.error('[bare] compaction after sealing failed:', e.message))
+    }, 5000)
+  }
 }
 
 // ── P2P / Hyperswarm ──────────────────────────────────────────────────────────
@@ -1265,10 +1285,7 @@ async function resetChildDevice () {
   const newKeypair = generateKeypair()
   identity.publicKey = newKeypair.publicKey
   identity.secretKey = newKeypair.secretKey
-  await db.put('identity', {
-    publicKey:  b4a.toString(identity.publicKey, 'hex'),
-    secretKey:  b4a.toString(identity.secretKey, 'hex'),
-  })
+  await db.put('identity', identityRecord(identity, _storageKey))
   // Destroy swarm - no parents to reconnect to
   if (swarm) {
     try { await swarm.destroy() } catch (_e) {}

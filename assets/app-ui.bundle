@@ -19577,31 +19577,6 @@ ${invite.inviteLink}`
     if (mins >= 60) return Math.floor(mins / 60) + " \u0633 " + mins % 60 + " \u062F";
     return mins + " \u062F";
   }
-  function SummaryTile({ value, label, valueColor, onClick, disabled, colors, spacing: spacing2, radius: radius2 }) {
-    return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
-      "button",
-      {
-        type: "button",
-        onClick: disabled ? void 0 : onClick,
-        disabled,
-        style: {
-          flex: 1,
-          padding: "14px",
-          borderRadius: `${radius2.lg}px`,
-          backgroundColor: colors.surface.elevated,
-          border: "none",
-          textAlign: "center",
-          cursor: disabled ? "default" : "pointer",
-          opacity: disabled ? 0.6 : 1,
-          fontFamily: "inherit"
-        },
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { style: { fontSize: "22px", fontWeight: "700", color: valueColor }, children: value }),
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { style: { fontSize: "11px", color: colors.text.muted, marginTop: `${spacing2.xs}px` }, children: label })
-        ]
-      }
-    );
-  }
   function AppList({ items, emptyText, colors, typography: typography2, spacing: spacing2, radius: radius2 }) {
     if (!items || items.length === 0) {
       return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("p", { style: { ...typography2.body, color: colors.text.muted, textAlign: "center" }, children: emptyText });
@@ -19627,16 +19602,32 @@ ${invite.inviteLink}`
     )) });
   }
   var ASK_OPTIONS_MINUTES = [15, 30, 60];
-  function formatClock(ms) {
-    return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  }
-  function formatCountdown(ms) {
-    const mins = Math.round((ms - Date.now()) / 6e4);
-    if (mins < 1) return "\u062E\u0644\u0627\u0644 \u0623\u0642\u0644 \u0645\u0646 \u062F\u0642\u064A\u0642\u0629";
-    if (mins < 60) return `\u062E\u0644\u0627\u0644 ${mins} \u062F`;
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    return m === 0 ? `\u062E\u0644\u0627\u0644 ${h} \u0633` : `\u062E\u0644\u0627\u0644 ${h} \u0633 ${m} \u062F`;
+  var PROTECTION_TEXT = {
+    healthy: { text: "\u0627\u0644\u062D\u0645\u0627\u064A\u0629 \u062A\u0639\u0645\u0644", icon: "Shield", tone: "success" },
+    disabled: { text: "\u0627\u0644\u062D\u0645\u0627\u064A\u0629 \u0645\u0637\u0641\u0623\u0629", icon: "Warning", tone: "error" },
+    degraded: { text: "\u0627\u0644\u062D\u0645\u0627\u064A\u0629 \u0644\u0627 \u062A\u0639\u0645\u0644 \u0628\u0627\u0644\u0643\u0627\u0645\u0644", icon: "Warning", tone: "secondary" },
+    unknown: { text: "\u062D\u0627\u0644\u0629 \u0627\u0644\u062D\u0645\u0627\u064A\u0629 \u063A\u064A\u0631 \u0645\u0639\u0631\u0648\u0641\u0629", icon: "Shield", tone: "muted" }
+  };
+  function StatusCard({ parentName, parentOnline, protection, colors, typography: typography2, spacing: spacing2, radius: radius2 }) {
+    const p = PROTECTION_TEXT[protection] || PROTECTION_TEXT.unknown;
+    const toneColor = (t) => t === "success" ? colors.success : t === "error" ? colors.error : t === "secondary" ? colors.secondary : colors.text.muted;
+    const row = (icon, color, text) => /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: `${spacing2.sm}px`, padding: `${spacing2.xs}px 0` }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Icon, { name: icon, size: 18, color }),
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { style: { ...typography2.body, color: colors.text.primary }, children: text })
+    ] });
+    return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { "data-tour-id": "child-home-status", style: {
+      padding: `${spacing2.md}px`,
+      borderRadius: `${radius2.md}px`,
+      backgroundColor: colors.surface.card,
+      border: `1px solid ${colors.border}`
+    }, children: [
+      row(
+        "ShareNetwork",
+        parentOnline ? colors.success : colors.text.muted,
+        parentOnline ? `\u0645\u062A\u0635\u0644 \u0628\u0640${parentName || "\u0648\u0627\u0644\u062F\u0643"}` : `\u063A\u064A\u0631 \u0645\u062A\u0635\u0644 \u0628\u0640${parentName || "\u0648\u0627\u0644\u062F\u0643"} \u0627\u0644\u0622\u0646`
+      ),
+      row(p.icon, toneColor(p.tone), p.text)
+    ] });
   }
   function Section2({ title, children, colors, typography: typography2, spacing: spacing2 }) {
     return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { style: { marginTop: `${spacing2.xl}px` }, children: [
@@ -19655,34 +19646,6 @@ ${invite.inviteLink}`
       border: `1px dashed ${colors.border}`
     }, children });
   }
-  function BedtimeSection({ nextSchedule, colors, typography: typography2, spacing: spacing2, radius: radius2 }) {
-    return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Section2, { title: "\u0648\u0642\u062A \u0627\u0644\u0646\u0648\u0645", colors, typography: typography2, spacing: spacing2, children: !nextSchedule ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(EmptyState, { colors, typography: typography2, spacing: spacing2, radius: radius2, children: "\u0644\u0627 \u064A\u0648\u062C\u062F \u0648\u0642\u062A \u0646\u0648\u0645" }) : /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { style: {
-      display: "flex",
-      alignItems: "center",
-      gap: `${spacing2.sm}px`,
-      padding: `${spacing2.md}px`,
-      borderRadius: `${radius2.md}px`,
-      backgroundColor: colors.surface.card,
-      border: `1px solid ${nextSchedule.active ? colors.error : colors.border}`
-    }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Icon, { name: "Clock", size: 18, color: nextSchedule.active ? colors.error : colors.text.secondary }),
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { style: { ...typography2.caption, color: colors.text.primary }, children: nextSchedule.active ? /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_jsx_runtime30.Fragment, { children: [
-        nextSchedule.label,
-        " \u062D\u062A\u0649 ",
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("strong", { children: formatClock(nextSchedule.at) })
-      ] }) : /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_jsx_runtime30.Fragment, { children: [
-        nextSchedule.label,
-        " \u0641\u064A ",
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("strong", { children: formatClock(nextSchedule.at) }),
-        " ",
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("span", { style: { color: colors.text.secondary }, children: [
-          "(",
-          formatCountdown(nextSchedule.at),
-          ")"
-        ] })
-      ] }) })
-    ] }) });
-  }
   function joinNames(names) {
     if (names.length === 1) return names[0];
     return names.slice(0, -1).join("\u060C ") + " \u0648" + names[names.length - 1];
@@ -19692,25 +19655,6 @@ ${invite.inviteLink}`
     if (mins >= 60 && mins % 60 === 0) return `${mins / 60} \u0633`;
     if (mins >= 60) return `${Math.floor(mins / 60)} \u0633 ${mins % 60} \u062F`;
     return `${mins} \u062F`;
-  }
-  function AppLimitsSection({ appLimits, colors, typography: typography2, spacing: spacing2, radius: radius2 }) {
-    return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Section2, { title: "\u0627\u0644\u0648\u0642\u062A \u0627\u0644\u0645\u062A\u0628\u0642\u064A \u0644\u0643\u0644 \u062A\u0637\u0628\u064A\u0642", colors, typography: typography2, spacing: spacing2, children: appLimits.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(EmptyState, { colors, typography: typography2, spacing: spacing2, radius: radius2, children: "\u0644\u0627 \u062A\u0648\u062C\u062F \u062D\u062F\u0648\u062F \u0644\u0644\u062A\u0637\u0628\u064A\u0642\u0627\u062A" }) : appLimits.map((a) => /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { style: {
-      display: "flex",
-      justifyContent: "space-between",
-      alignItems: "center",
-      padding: `${spacing2.sm}px ${spacing2.md}px`,
-      marginBottom: `${spacing2.xs}px`,
-      borderRadius: `${radius2.md}px`,
-      backgroundColor: colors.surface.card,
-      border: `1px solid ${a.remainingSeconds === 0 ? colors.error : colors.border}`
-    }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { style: { ...typography2.caption, color: colors.text.primary }, children: a.appName }),
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { style: {
-        ...typography2.caption,
-        fontWeight: "600",
-        color: a.remainingSeconds === 0 ? colors.error : colors.primary
-      }, children: a.remainingSeconds === 0 ? "\u0627\u0646\u062A\u0647\u0649" : "\u0645\u062A\u0628\u0642\u064D " + formatBonus(a.remainingSeconds) })
-    ] }, a.packageName)) });
   }
   function ScreenTimeSection({ hasLimit, pending: pending2, exemptAppNames, screenTime, onSubmitted, colors, typography: typography2, spacing: spacing2, radius: radius2 }) {
     const [choosing, setChoosing] = (0, import_react24.useState)(false);
@@ -19882,47 +19826,19 @@ ${invite.inviteLink}`
         ] })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("h2", { style: { ...typography2.display, color: colors.text.primary, marginBottom: `${spacing2.base}px`, textAlign: "center" }, children: greeting(homeData.childName) }),
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { "data-tour-id": "child-home-tiles", style: { display: "flex", gap: `${spacing2.md}px` }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
-          SummaryTile,
-          {
-            value: homeData.blockedCount,
-            label: "\u0645\u062D\u0638\u0648\u0631\u0629",
-            valueColor: colors.error,
-            onClick: () => setDetail("blocked"),
-            disabled: homeData.blockedCount === 0,
-            colors,
-            spacing: spacing2,
-            radius: radius2
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
-          SummaryTile,
-          {
-            value: homeData.pendingCount,
-            label: "\u0628\u0627\u0646\u062A\u0638\u0627\u0631 \u0627\u0644\u0645\u0648\u0627\u0641\u0642\u0629",
-            valueColor: colors.secondary,
-            onClick: () => setDetail("pending"),
-            disabled: homeData.pendingCount === 0,
-            colors,
-            spacing: spacing2,
-            radius: radius2
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
-          SummaryTile,
-          {
-            value: homeData.pendingRequests,
-            label: "\u0637\u0644\u0628\u0627\u062A \u0645\u0646\u062A\u0638\u0631\u0629",
-            valueColor: colors.primary,
-            onClick: () => setDetail("requests"),
-            colors,
-            spacing: spacing2,
-            radius: radius2
-          }
-        )
-      ] }),
       /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+        StatusCard,
+        {
+          parentName: homeData.parentName,
+          parentOnline: homeData.parentOnline,
+          protection: homeData.protection,
+          colors,
+          typography: typography2,
+          spacing: spacing2,
+          radius: radius2
+        }
+      ),
+      homeData.hasScreenTimeLimit && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
         ScreenTimeSection,
         {
           hasLimit: homeData.hasScreenTimeLimit,
@@ -19936,26 +19852,13 @@ ${invite.inviteLink}`
           radius: radius2
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
-        BedtimeSection,
-        {
-          nextSchedule: homeData.nextSchedule,
-          colors,
-          typography: typography2,
-          spacing: spacing2,
-          radius: radius2
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
-        AppLimitsSection,
-        {
-          appLimits: status && status.appLimits || [],
-          colors,
-          typography: typography2,
-          spacing: spacing2,
-          radius: radius2
-        }
-      ),
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { style: { display: "flex", justifyContent: "center", marginTop: `${spacing2.xl}px` }, children: /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(Button, { variant: "secondary", icon: "ListBullets", onClick: () => {
+        window.callBare("haptic:tap");
+        setDetail("requests");
+      }, children: [
+        "\u0637\u0644\u0628\u0627\u062A\u064A",
+        homeData.pendingRequests ? ` (${homeData.pendingRequests})` : ""
+      ] }) }),
       homeData.activeOverrides.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Section2, { title: "\u0633\u0645\u0627\u062D \u0645\u0624\u0642\u062A \u0646\u0634\u0637", colors, typography: typography2, spacing: spacing2, children: homeData.activeOverrides.map((o, i) => /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { style: {
         display: "flex",
         justifyContent: "space-between",
@@ -20317,26 +20220,26 @@ ${invite.inviteLink}`
   var nav2 = (target) => () => window.__pearTourNavigate?.(target);
   var CHILD_TOUR_SLIDES = [
     {
-      title: "Welcome to PearGuard",
-      body: "Your parent uses PearGuard to help manage screen time on this device. This app shows you what's happening and lets you ask for more time when you need it.",
+      title: "\u0645\u0631\u062D\u0628\u064B\u0627 \u0628\u0643 \u0641\u064A Family Control",
+      body: "\u064A\u0633\u062A\u062E\u062F\u0645 \u0648\u0627\u0644\u062F\u0643 \u0647\u0630\u0627 \u0627\u0644\u062A\u0637\u0628\u064A\u0642 \u0644\u062A\u0646\u0638\u064A\u0645 \u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0647\u0630\u0627 \u0627\u0644\u0647\u0627\u062A\u0641. \u0647\u0646\u0627 \u062A\u0631\u0649 \u062D\u0627\u0644\u0629 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0648\u0627\u0644\u062D\u0645\u0627\u064A\u0629\u060C \u0648\u064A\u0645\u0643\u0646\u0643 \u0637\u0644\u0628 \u0648\u0642\u062A \u0625\u0636\u0627\u0641\u064A.",
       navigate: nav2("home")
     },
     {
-      title: "Your Home screen",
-      body: "The tiles show how many apps are blocked, how many are waiting on parent approval, and how many requests you have in progress. Tap any tile to see the details.",
-      targetId: "child-home-tiles",
+      title: "\u0634\u0627\u0634\u062A\u0643 \u0627\u0644\u0631\u0626\u064A\u0633\u064A\u0629",
+      body: "\u062A\u0631\u0649 \u0647\u0646\u0627 \u0647\u0644 \u0623\u0646\u062A \u0645\u062A\u0635\u0644 \u0628\u0648\u0627\u0644\u062F\u0643\u060C \u0648\u0647\u0644 \u0627\u0644\u062D\u0645\u0627\u064A\u0629 \u062A\u0639\u0645\u0644. \u0632\u0631 \xAB\u0637\u0644\u0628\u0627\u062A\u064A\xBB \u064A\u0639\u0631\u0636 \u0637\u0644\u0628\u0627\u062A\u0643 \u0648\u0631\u062F\u0648\u062F \u0648\u0627\u0644\u062F\u0643.",
+      targetId: "child-home-status",
       navigate: nav2("home")
     },
     {
-      title: "Need more time?",
-      body: "When an app is blocked or you've hit your daily limit, tap Request on the block screen to ask your parent. They get a notification and can approve from their device.",
+      title: "\u062A\u062D\u062A\u0627\u062C \u0648\u0642\u062A\u064B\u0627 \u0625\u0636\u0627\u0641\u064A\u064B\u0627\u061F",
+      body: "\u0639\u0646\u062F\u0645\u0627 \u064A\u064F\u062D\u0638\u0631 \u062A\u0637\u0628\u064A\u0642 \u0623\u0648 \u064A\u0646\u062A\u0647\u064A \u0648\u0642\u062A\u0643\u060C \u0627\u0636\u063A\u0637 \xAB\u0637\u0644\u0628\xBB \u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u062D\u0638\u0631. \u064A\u0635\u0644 \u0625\u0634\u0639\u0627\u0631 \u0625\u0644\u0649 \u0648\u0627\u0644\u062F\u0643 \u0648\u064A\u0633\u062A\u0637\u064A\u0639 \u0627\u0644\u0645\u0648\u0627\u0641\u0642\u0629 \u0645\u0646 \u0647\u0627\u062A\u0641\u0647.",
       navigate: nav2("home")
     },
     {
-      title: "Quick override with a PIN",
-      body: "If your parent set up a PIN, you can enter it on the block screen for a short override without waiting for approval. Each use is logged.",
+      title: "\u0627\u0644\u0633\u0645\u0627\u062D \u0628\u0627\u0644\u0631\u0645\u0632",
+      body: "\u0625\u0630\u0627 \u0623\u0639\u0637\u0627\u0643 \u0648\u0627\u0644\u062F\u0643 \u0631\u0645\u0632\u064B\u0627\u060C \u064A\u0645\u0643\u0646\u0643 \u0625\u062F\u062E\u0627\u0644\u0647 \u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u062D\u0638\u0631 \u0644\u0648\u0642\u062A \u0642\u0635\u064A\u0631 \u062F\u0648\u0646 \u0627\u0646\u062A\u0638\u0627\u0631. \u0643\u0644 \u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u064A\u064F\u0633\u062C\u064E\u0651\u0644.",
       navigate: nav2("home"),
-      cta: "Got it"
+      cta: "\u0641\u0647\u0645\u062A"
     }
   ];
   var CHILD_TOUR_AFTER_PAIR_SLIDES = CHILD_TOUR_SLIDES.slice(1);
@@ -20436,13 +20339,14 @@ ${invite.inviteLink}`
 
   // src/ui/App.jsx
   var import_jsx_runtime33 = __toESM(require_jsx_runtime());
-  function ModeSetup() {
+  function ModeSetup({ locked }) {
     const { colors, typography: typography2 } = useTheme();
-    return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { style: { display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", backgroundColor: colors.surface.base }, children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { style: { ...typography2.body, color: colors.text.secondary }, children: "\u062C\u0627\u0631\u064D \u0627\u0644\u0625\u0639\u062F\u0627\u062F..." }) });
+    return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { style: { display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", backgroundColor: colors.surface.base, padding: "24px", textAlign: "center" }, children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { style: { ...typography2.body, color: locked ? colors.error : colors.text.secondary, lineHeight: 1.8 }, children: locked ? "\u062A\u0639\u0630\u0651\u0631 \u0641\u062A\u062D \u0645\u0641\u062A\u0627\u062D \u0647\u0630\u0627 \u0627\u0644\u062A\u0637\u0628\u064A\u0642 \u0627\u0644\u0645\u062D\u0645\u064A \u0628\u0646\u0638\u0627\u0645 \u0623\u0646\u062F\u0631\u0648\u064A\u062F. \u0627\u0644\u0642\u0648\u0627\u0639\u062F \u0627\u0644\u0633\u0627\u0628\u0642\u0629 \u0645\u0627 \u0632\u0627\u0644\u062A \u062A\u064F\u0637\u0628\u064E\u0651\u0642 \u0639\u0644\u0649 \u0647\u0630\u0627 \u0627\u0644\u0647\u0627\u062A\u0641\u060C \u0644\u0643\u0646 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0645\u062A\u0648\u0642\u0641. \u0623\u0639\u062F \u062A\u0634\u063A\u064A\u0644 \u0627\u0644\u0647\u0627\u062A\u0641\u060C \u0648\u0625\u0646 \u0627\u0633\u062A\u0645\u0631\u062A \u0627\u0644\u0645\u0634\u0643\u0644\u0629 \u0623\u0639\u062F \u062A\u062B\u0628\u064A\u062A \u0627\u0644\u062A\u0637\u0628\u064A\u0642 \u0648\u0627\u0642\u062A\u0631\u0646 \u0645\u0646 \u062C\u062F\u064A\u062F." : "\u062C\u0627\u0631\u064D \u0627\u0644\u0625\u0639\u062F\u0627\u062F..." }) });
   }
   function App() {
     const [mode, setMode] = (0, import_react27.useState)(null);
     const [ready, setReady] = (0, import_react27.useState)(false);
+    const [locked, setLocked] = (0, import_react27.useState)(false);
     const { colors } = useTheme();
     (0, import_react27.useEffect)(() => {
       initTheme();
@@ -20452,11 +20356,15 @@ ${invite.inviteLink}`
         window.callBare("identity:getMode").then(({ mode: m }) => setMode(m)).catch(() => {
         });
       });
+      const unsubLocked = window.onBareEvent("identity:locked", () => setLocked(true));
       setReady(true);
-      return unsub;
+      return () => {
+        unsub();
+        unsubLocked();
+      };
     }, []);
     if (!ready) return null;
-    return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { style: { height: "100vh", backgroundColor: colors.surface.base, color: colors.text.primary }, children: mode === "parent" ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ParentApp, {}) : mode === "child" ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ChildApp, {}) : /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ModeSetup, {}) });
+    return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { style: { height: "100vh", backgroundColor: colors.surface.base, color: colors.text.primary }, children: mode === "parent" ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ParentApp, {}) : mode === "child" ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ChildApp, {}) : /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ModeSetup, { locked }) });
   }
 
   // src/ui/screenshot-fixtures.js
