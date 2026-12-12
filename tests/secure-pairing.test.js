@@ -42,14 +42,14 @@ describe('invites carry a single-use pairing secret', () => {
   test('acceptInvite refuses an invite without a secret', async () => {
     const parent = generateKeypair(); const child = generateKeypair()
     const link = buildInviteLink({ parentPublicKey: hex(parent), swarmTopic: 'cd'.repeat(32) })
-    await expect(createDispatch(ctxFor(child, memDb(), 'child'))('acceptInvite', [link])).rejects.toThrow(/older version/)
+    await expect(createDispatch(ctxFor(child, memDb(), 'child'))('acceptInvite', [link])).rejects.toThrow(/إصدار قديم/)
   })
 
   test('a child that already has a parent refuses a second one', async () => {
     const parentA = generateKeypair(); const parentB = generateKeypair(); const child = generateKeypair()
     const db = memDb({ ['peers:' + hex(parentA)]: { publicKey: hex(parentA) } })
     const link = buildInviteLink({ parentPublicKey: hex(parentB), swarmTopic: 'cd'.repeat(32), pairingSecret: 'ab'.repeat(32) })
-    await expect(createDispatch(ctxFor(child, db, 'child'))('acceptInvite', [link])).rejects.toThrow(/already has a parent/)
+    await expect(createDispatch(ctxFor(child, db, 'child'))('acceptInvite', [link])).rejects.toThrow(/مقترن بوالد آخر/)
   })
 
   test('a malformed secret makes the invite invalid', () => {

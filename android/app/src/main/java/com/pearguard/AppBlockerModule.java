@@ -702,7 +702,7 @@ public class AppBlockerModule extends AccessibilityService {
             if (locked) {
                 String lockMessage = policy.optString("lockMessage", "");
                 if (lockMessage != null && !lockMessage.isEmpty()) return lockMessage;
-                return "Device is locked by your parent.";
+                return "الهاتف مقفل من والدك.";
             }
 
             // Step 0.5: Free-time / holiday pause — parent temporarily suspended ALL
@@ -737,7 +737,7 @@ public class AppBlockerModule extends AccessibilityService {
                 int totalUsed = getTotalDailyUsageSeconds(policy);
                 if (totalUsed >= screenLimit) {
                     int minutes = screenLimit / 60;
-                    return "Screen time limit reached (" + minutes + " min/day).";
+                    return "انتهى وقت الشاشة (" + minutes + " دقيقة/يوم).";
                 }
             }
 
@@ -755,10 +755,10 @@ public class AppBlockerModule extends AccessibilityService {
                 JSONObject appPolicy = apps.getJSONObject(packageName);
                 String status = appPolicy.optString("status", "allowed");
                 if ("blocked".equals(status)) {
-                    return "Not approved by your parent.";
+                    return "لم يوافق والدك على هذا التطبيق.";
                 }
                 if ("pending".equals(status)) {
-                    return "Needs parent approval.";
+                    return "بانتظار موافقة والدك.";
                 }
 
                 // Step 3.5: Per-app time-of-day window (allow-only or block-during).
@@ -772,7 +772,7 @@ public class AppBlockerModule extends AccessibilityService {
                     int usedSeconds = getDailyUsageSeconds(packageName);
                     if (usedSeconds >= limitSeconds) {
                         int minutes = limitSeconds / 60;
-                        return "Daily limit reached (" + minutes + " min/day).";
+                        return "انتهى الحد اليومي (" + minutes + " دقيقة/يوم).";
                     }
                 } else {
                     String categoryReason = getCategoryLimitBlockReason(policy, apps, appPolicy);
@@ -789,7 +789,7 @@ public class AppBlockerModule extends AccessibilityService {
                 // install is fully usable until a parent happens to connect and
                 // apps:sync records it (hours or days). Exempt/system/background
                 // packages returned earlier or are filtered by isUnapprovedUserApp.
-                return "Needs parent approval.";
+                return "بانتظار موافقة والدك.";
             }
 
         } catch (Exception e) {
@@ -887,7 +887,7 @@ public class AppBlockerModule extends AccessibilityService {
                 }
 
                 if (inBlackout) {
-                    return "Blocked during \"" + schedule.optString("label", "scheduled time") + "\".";
+                    return "محظور خلال «" + schedule.optString("label", "وقت محدد") + "».";
                 }
             }
         } catch (Exception ignored) {}
@@ -941,10 +941,10 @@ public class AppBlockerModule extends AccessibilityService {
             }
 
             if ("block".equals(mode)) {
-                return inWindow ? "Blocked from " + fmt12(start) + " to " + fmt12(end) + "." : null;
+                return inWindow ? "محظور من " + fmt12(start) + " إلى " + fmt12(end) + "." : null;
             }
             // allow: blocked whenever we're outside the window.
-            return inWindow ? null : "Allowed only " + fmt12(start) + " to " + fmt12(end) + ".";
+            return inWindow ? null : "مسموح فقط من " + fmt12(start) + " إلى " + fmt12(end) + ".";
         } catch (Exception ignored) {}
         return null;
     }
@@ -955,7 +955,7 @@ public class AppBlockerModule extends AccessibilityService {
             String[] p = hhmm.split(":");
             int h = Integer.parseInt(p[0]);
             int m = Integer.parseInt(p[1]);
-            String ap = h < 12 ? "AM" : "PM";
+            String ap = h < 12 ? "ص" : "م";
             int h12 = h % 12;
             if (h12 == 0) h12 = 12;
             return h12 + ":" + String.format("%02d", m) + " " + ap;
@@ -1206,7 +1206,7 @@ public class AppBlockerModule extends AccessibilityService {
             }
             if (totalUsed >= limitSeconds) {
                 int minutes = limitSeconds / 60;
-                return category + " limit reached (" + minutes + " min/day).";
+                return "انتهى حد فئة " + AppCategoryHelper.arabicLabel(category) + " (" + minutes + " دقيقة/يوم).";
             }
         } catch (Exception e) {
             // Fail open
@@ -1277,15 +1277,15 @@ public class AppBlockerModule extends AccessibilityService {
      */
     private String getBlockCategory(String reason) {
         if (reason == null) return "blocked";
-        if (reason.contains("parent approval")) return "pending";
-        if (reason.contains("Daily limit")) return "daily_limit";
-        if (reason.contains("Screen time limit")) return "screen_time";
-        if (reason.contains("Blocked during")) return "schedule";
+        // Family Control: reasons are Arabic; these markers must match the
+        // strings built in getBlockReason / checkSchedules / checkAppWindow.
+        if (reason.contains("بانتظار موافقة والدك")) return "pending";
+        if (reason.contains("انتهى الحد اليومي")) return "daily_limit";
+        if (reason.contains("انتهى وقت الشاشة")) return "screen_time";
+        if (reason.startsWith("محظور خلال «")) return "schedule";
         // Per-app time-of-day window reasons are time-based like a schedule.
-        if (reason.startsWith("Allowed only") || reason.startsWith("Blocked from")) return "schedule";
-        // Category-limit reasons are formatted as "<category> limit reached (<n> min/day).";
-        // matching this last so it doesn't shadow the per-app "Daily limit" check above.
-        if (reason.contains("limit reached")) return "category_limit";
+        if (reason.startsWith("مسموح فقط") || reason.startsWith("محظور من ")) return "schedule";
+        if (reason.contains("انتهى حد فئة")) return "category_limit";
         return "blocked";
     }
 
@@ -1376,12 +1376,12 @@ public class AppBlockerModule extends AccessibilityService {
         // Title
         String titleText;
         switch (currentOverlayBlockCategory) {
-            case "pending":        titleText = appName + " needs approval"; break;
-            case "daily_limit":    titleText = appName + ": daily limit reached"; break;
-            case "category_limit": titleText = appName + ": category limit reached"; break;
-            case "screen_time":    titleText = "Screen time's up"; break;
-            case "schedule":       titleText = appName + ": scheduled block"; break;
-            default:               titleText = appName + " is blocked"; break;
+            case "pending":        titleText = appName + " بانتظار الموافقة"; break;
+            case "daily_limit":    titleText = appName + ": انتهى الحد اليومي"; break;
+            case "category_limit": titleText = appName + ": انتهى حد الفئة"; break;
+            case "screen_time":    titleText = "انتهى وقت الشاشة"; break;
+            case "schedule":       titleText = appName + ": حظر حسب الوقت"; break;
+            default:               titleText = appName + " محظور"; break;
         }
         TextView title = new TextView(this);
         title.setText(titleText);
@@ -1428,8 +1428,8 @@ public class AppBlockerModule extends AccessibilityService {
 
         // Row 1: Request Approval / Request More Time
         String requestLabel = requestAlreadySent
-                ? (isExtraTime ? "Resend Time Request" : "Resend Approval Request")
-                : (isExtraTime ? "Request More Time" : "Request Approval");
+                ? (isExtraTime ? "إعادة إرسال طلب الوقت" : "إعادة إرسال طلب الموافقة")
+                : (isExtraTime ? "طلب وقت إضافي" : "طلب موافقة");
         String requestIcon = isExtraTime ? ICON_CLOCK : ICON_SHIELD;
         card.addView(makeActionRow(requestIcon, requestLabel, OT.PRIMARY,
                 () -> { vibrate(PATTERN_BUTTON); onSendRequest(packageName, blockCategory, blockReason); }));
@@ -1442,7 +1442,7 @@ public class AppBlockerModule extends AccessibilityService {
         card.addView(div1);
 
         // Row 2: Enter PIN
-        card.addView(makeActionRow(ICON_LOCK, "Enter PIN", OT.TEXT_PRIMARY,
+        card.addView(makeActionRow(ICON_LOCK, "إدخال الرمز", OT.TEXT_PRIMARY,
                 () -> { vibrate(PATTERN_BUTTON); onEnterPin(packageName); }));
 
         layout.addView(card);
@@ -1451,7 +1451,7 @@ public class AppBlockerModule extends AccessibilityService {
         // aren't obvious and lag on some devices, so give an on-screen exit that
         // sends the child home (see goToHomeScreen — a bare dismiss would bounce
         // straight back into the block).
-        layout.addView(makeGhostButton("Close", this::goToHomeScreen));
+        layout.addView(makeGhostButton("إغلاق", this::goToHomeScreen));
 
         final View pendingOverlay = layout;
 
@@ -1591,7 +1591,7 @@ public class AppBlockerModule extends AccessibilityService {
             // flashes the blocked app through a gap. Mirrors the PIN keypad flow.
             // A schedule rule ("Blocked during ...") blocks every app at once, so ask
             // for a device-wide bedtime extension. Per-app windows stay per-app.
-            boolean deviceScope = reason != null && reason.startsWith("Blocked during");
+            boolean deviceScope = reason != null && reason.startsWith("محظور خلال «");
             showExtraTimePicker(packageName, reason, isScreenTime ? "general_time" : "extra_time", deviceScope);
             return;
         }
@@ -1607,10 +1607,10 @@ public class AppBlockerModule extends AccessibilityService {
             reactContext
                     .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
                     .emit("onTimeRequest", params);
-            Toast.makeText(this, "Request sent to parent", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "أُرسل الطلب إلى والدك", Toast.LENGTH_SHORT).show();
         } else {
             TimeRequestQueueHelper.enqueue(this, packageName, getAppName(packageName), "approval", 0);
-            Toast.makeText(this, "Request queued — will sync to parent shortly", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "الطلب محفوظ وسيُرسل إلى والدك قريبًا", Toast.LENGTH_LONG).show();
         }
         // Track that a request was sent — suppresses the overlay from re-appearing
         // over the home screen while waiting for the parent's response.
@@ -1641,11 +1641,11 @@ public class AppBlockerModule extends AccessibilityService {
     }
 
     private static String formatMinutes(int min) {
-        if (min < 60) return min + " min";
+        if (min < 60) return min + " دقيقة";
         int h = min / 60;
         int m = min % 60;
-        if (m == 0) return h + (h == 1 ? " hour" : " hours");
-        return h + "h " + m + "m";
+        if (m == 0) return h == 1 ? "ساعة" : h == 2 ? "ساعتان" : h + " ساعات";
+        return h + " س " + m + " د";
     }
 
     /**
@@ -1721,7 +1721,7 @@ public class AppBlockerModule extends AccessibilityService {
         layout.addView(card);
 
         if (showCancel && onCancel != null) {
-            layout.addView(makeGhostButton("Cancel", onCancel));
+            layout.addView(makeGhostButton("إلغاء", onCancel));
         }
 
         return layout;
@@ -1737,8 +1737,8 @@ public class AppBlockerModule extends AccessibilityService {
         }
 
         boolean isGeneral = "general_time".equals(requestType);
-        String title = isGeneral ? "How much more screen time?"
-                : deviceScope ? "How much more time for all apps?" : "How much extra time?";
+        String title = isGeneral ? "كم تريد من وقت الشاشة الإضافي؟"
+                : deviceScope ? "كم تريد من الوقت لكل التطبيقات؟" : "كم تريد من الوقت الإضافي؟";
 
         final LinearLayout[] holder = { null };
         holder[0] = makeDurationLayout(title, labels, seconds,
@@ -1756,11 +1756,11 @@ public class AppBlockerModule extends AccessibilityService {
                         if (deviceScope) params.putString("scope", "device");
                         rc.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
                                 .emit("onTimeRequest", params);
-                        Toast.makeText(this, "Request sent to parent", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, "أُرسل الطلب إلى والدك", Toast.LENGTH_SHORT).show();
                     } else {
                         TimeRequestQueueHelper.enqueue(this, packageName, getAppName(packageName),
                                 requestType, durationSeconds, deviceScope ? "device" : null);
-                        Toast.makeText(this, "Request queued — will sync to parent shortly", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, "الطلب محفوظ وسيُرسل إلى والدك قريبًا", Toast.LENGTH_LONG).show();
                     }
                     pendingRequestPackages.add(packageName);
 
@@ -1818,7 +1818,7 @@ public class AppBlockerModule extends AccessibilityService {
 
         // Title
         final TextView pinTitle = new TextView(this);
-        pinTitle.setText("Enter parent PIN");
+        pinTitle.setText("أدخل رمز والدك");
         pinTitle.setTextColor(OT.TEXT_PRIMARY);
         pinTitle.setTextSize(18);
         pinTitle.setTypeface(getNunitoRegular());
@@ -1890,11 +1890,11 @@ public class AppBlockerModule extends AccessibilityService {
             int left = pinAttemptsRemaining();
             pinTitle.setTextColor(OT.ERROR);
             pinTitle.setText(left == 1
-                    ? "Incorrect PIN - 1 try left"
-                    : "Incorrect PIN - " + left + " tries left");
+                    ? "رمز خاطئ - بقيت محاولة واحدة"
+                    : "رمز خاطئ - بقيت " + left + " محاولات");
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 pinTitle.setTextColor(OT.TEXT_PRIMARY);
-                pinTitle.setText("Enter parent PIN");
+                pinTitle.setText("أدخل رمز والدك");
                 updateDots.run();
             }, 1500);
         };
@@ -1977,7 +1977,7 @@ public class AppBlockerModule extends AccessibilityService {
                     okBtn.setLayoutParams(okP);
                     okBtn.setBackground(roundedRect(OT.PRIMARY_BG, OT.KEY_RADIUS));
                     okBtn.addView(iconView(ICON_CHECK, 24, OT.PRIMARY));
-                    okBtn.setContentDescription("Submit PIN");
+                    okBtn.setContentDescription("إرسال الرمز");
                     okBtn.setOnClickListener(v -> onSubmit.run());
                     submitBtn[0] = okBtn;
                     rowLayout.addView(okBtn);
@@ -2013,7 +2013,7 @@ public class AppBlockerModule extends AccessibilityService {
         updateDots.run();
 
         // Cancel returns to the block screen, which is still attached underneath.
-        dialogLayout.addView(makeGhostButton("Cancel", () -> {
+        dialogLayout.addView(makeGhostButton("إلغاء", () -> {
             try { windowManager.removeView(dialogLayout); } catch (Exception ignored) {}
             pinDialogView = null;
         }));
@@ -2051,7 +2051,7 @@ public class AppBlockerModule extends AccessibilityService {
         dialogLayout.addView(icon);
 
         TextView title = new TextView(this);
-        title.setText("Too many attempts");
+        title.setText("محاولات كثيرة");
         title.setTextColor(OT.TEXT_PRIMARY);
         title.setTextSize(20);
         title.setTypeface(getNunitoSemiBold());
@@ -2064,7 +2064,7 @@ public class AppBlockerModule extends AccessibilityService {
         dialogLayout.addView(title);
 
         final TextView countdown = new TextView(this);
-        countdown.setText("Try again in " + formatLockRemaining(remainingMs));
+        countdown.setText("حاول مرة أخرى بعد " + formatLockRemaining(remainingMs));
         countdown.setTextColor(OT.TEXT_SECONDARY);
         countdown.setTextSize(15);
         countdown.setTypeface(getNunitoRegular());
@@ -2081,7 +2081,7 @@ public class AppBlockerModule extends AccessibilityService {
         final boolean[] dismissed = { false };
 
         // Cancel returns to the block screen, still attached underneath.
-        dialogLayout.addView(makeGhostButton("Cancel", () -> {
+        dialogLayout.addView(makeGhostButton("إلغاء", () -> {
             dismissed[0] = true;
             try { windowManager.removeView(dialogLayout); } catch (Exception ignored) {}
             pinDialogView = null;
@@ -2116,18 +2116,18 @@ public class AppBlockerModule extends AccessibilityService {
                 try { windowManager.removeView(dialogLayout); } catch (Exception ignored) {}
                 return;
             }
-            countdown.setText("Try again in " + formatLockRemaining(left));
+            countdown.setText("حاول مرة أخرى بعد " + formatLockRemaining(left));
             handler.postDelayed(tick[0], 1000L);
         };
         handler.postDelayed(tick[0], 1000L);
     }
 
     private void showDurationPicker(String packageName) {
-        String[] labels = { "15 minutes", "30 minutes", "1 hour", "2 hours" };
+        String[] labels = { "15 دقيقة", "30 دقيقة", "ساعة", "ساعتان" };
         int[] seconds = { 900, 1800, 3600, 7200 };
 
         final LinearLayout[] holder = { null };
-        holder[0] = makeDurationLayout("How long?", labels, seconds,
+        holder[0] = makeDurationLayout("كم المدة؟", labels, seconds,
                 (durationSeconds) -> {
                     // grantOverride -> dismissOverlay removes this picker (pinDialogView)
                     // and the block overlay together, so the app is revealed without a
@@ -2288,9 +2288,9 @@ public class AppBlockerModule extends AccessibilityService {
         long hours = totalSeconds / 3600L;
         long minutes = (totalSeconds % 3600L) / 60L;
         long seconds = totalSeconds % 60L;
-        if (hours > 0) return String.format(java.util.Locale.US, "%dh %02dm", hours, minutes);
-        if (minutes > 0) return String.format(java.util.Locale.US, "%dm %02ds", minutes, seconds);
-        return seconds + "s";
+        if (hours > 0) return String.format(java.util.Locale.US, "%d س %02d د", hours, minutes);
+        if (minutes > 0) return String.format(java.util.Locale.US, "%d د %02d ث", minutes, seconds);
+        return seconds + " ث";
     }
 
     private static byte[] hexToBytes(String hex) {
@@ -2309,10 +2309,10 @@ public class AppBlockerModule extends AccessibilityService {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID,
-                    "PearGuard Enforcement Warning",
+                    "تنبيه الحماية",
                     NotificationManager.IMPORTANCE_HIGH
             );
-            channel.setDescription("Alerts when enforcement is disabled");
+            channel.setDescription("تنبيه عند تعطيل الحماية");
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(channel);
         }
@@ -2335,8 +2335,8 @@ public class AppBlockerModule extends AccessibilityService {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("PearGuard enforcement disabled")
-                .setContentText("Tap to re-enable parental controls in Accessibility settings.")
+                .setContentTitle("الحماية معطّلة")
+                .setContentText("اضغط لإعادة تفعيل الرقابة الأبوية من إعدادات تسهيلات الاستخدام.")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setOngoing(true)
                 .setContentIntent(pi)

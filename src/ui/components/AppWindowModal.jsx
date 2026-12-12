@@ -7,12 +7,12 @@ import Button from './primitives/Button.jsx';
 // { mode:'allow'|'block', days:[0-6], start:'HH:MM', end:'HH:MM' }, enforced by
 // isBlockedByAppWindow (src/policy.js) + the native/desktop evaluators.
 
-const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_LABELS = ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
 
 export function fmt12(hhmm) {
   try {
     const [h, m] = String(hhmm).split(':').map(Number);
-    const ap = h < 12 ? 'AM' : 'PM';
+    const ap = h < 12 ? 'ص' : 'م';
     const h12 = h % 12 === 0 ? 12 : h % 12;
     return `${h12}:${String(m).padStart(2, '0')} ${ap}`;
   } catch { return hhmm; }
@@ -22,7 +22,7 @@ export function fmt12(hhmm) {
 export function summarizeWindow(win) {
   if (!win || (win.mode !== 'allow' && win.mode !== 'block') || !win.days || !win.days.length) return null;
   const range = `${fmt12(win.start)}-${fmt12(win.end)}`;
-  return win.mode === 'allow' ? `Only ${range}` : `Blocked ${range}`;
+  return win.mode === 'allow' ? `فقط ${range}` : `محظور ${range}`;
 }
 
 export default function AppWindowModal({ appName, window: win, visible, onClose, onSave }) {
@@ -48,8 +48,8 @@ export default function AppWindowModal({ appName, window: win, visible, onClose,
   }
 
   function save() {
-    if (!days.length) { setErr('Pick at least one day.'); return; }
-    if (!start || !end) { setErr('Set a start and end time.'); return; }
+    if (!days.length) { setErr('اختر يومًا واحدًا على الأقل.'); return; }
+    if (!start || !end) { setErr('حدّد وقت البداية والنهاية.'); return; }
     if (start === end) { setErr("Start and end can't be the same."); return; }
     onSave({ mode, days: [...days].sort((a, b) => a - b), start, end });
     onClose();
@@ -82,20 +82,20 @@ export default function AppWindowModal({ appName, window: win, visible, onClose,
     <Modal
       visible={visible}
       onClose={onClose}
-      title={`Time window - ${appName}`}
+      title={`فترة زمنية - ${appName}`}
       footer={<>
-        {win && win.mode && <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); clear(); }} style={{ flex: 1 }}>Remove</Button>}
-        <Button onClick={() => { window.callBare('haptic:tap'); save(); }} style={{ flex: 1 }}>Save</Button>
+        {win && win.mode && <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); clear(); }} style={{ flex: 1 }}>حذف</Button>}
+        <Button onClick={() => { window.callBare('haptic:tap'); save(); }} style={{ flex: 1 }}>حفظ</Button>
       </>}
     >
       <div style={{ display: 'flex', gap: `${spacing.sm}px`, marginBottom: `${spacing.md}px` }}>
-        {modeBtn('block', 'Blocked during')}
-        {modeBtn('allow', 'Allowed only')}
+        {modeBtn('block', 'محظور خلال')}
+        {modeBtn('allow', 'مسموح فقط')}
       </div>
       <div style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.md}px` }}>
         {mode === 'allow'
-          ? `${appName} is blocked except during this window.`
-          : `${appName} is blocked during this window.`}
+          ? `${appName} محظور إلا خلال هذه الفترة.`
+          : `${appName} محظور خلال هذه الفترة.`}
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', marginBottom: `${spacing.md}px` }}>
@@ -121,10 +121,10 @@ export default function AppWindowModal({ appName, window: win, visible, onClose,
 
       <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.sm}px`, justifyContent: 'center' }}>
         <label style={{ ...typography.caption, color: colors.text.secondary }}>
-          From <input type="time" aria-label="Start time" value={start} onChange={(e) => setStart(e.target.value)} style={inputStyle} />
+          من <input type="time" aria-label="وقت البداية" value={start} onChange={(e) => setStart(e.target.value)} style={inputStyle} />
         </label>
         <label style={{ ...typography.caption, color: colors.text.secondary }}>
-          to <input type="time" aria-label="End time" value={end} onChange={(e) => setEnd(e.target.value)} style={inputStyle} />
+          إلى <input type="time" aria-label="وقت النهاية" value={end} onChange={(e) => setEnd(e.target.value)} style={inputStyle} />
         </label>
       </div>
 

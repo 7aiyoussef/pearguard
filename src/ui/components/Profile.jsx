@@ -51,7 +51,7 @@ export default function Profile({ mode }) {
         }
         refresh()
         setPairState('idle')
-        setPairedBanner('Successfully paired with parent!')
+        setPairedBanner('تم الاقتران مع والدك بنجاح!')
         setTimeout(() => setPairedBanner(null), 3000)
       }),
       window.onBareEvent('peer:connected', (data) => {
@@ -132,8 +132,8 @@ export default function Profile({ mode }) {
   function settleAfterAcceptInvite(result) {
     if (result && result.alreadyPaired) {
       setPairState('idle')
-      setPairedBanner('Already paired with this parent.')
-      setTimeout(() => setPairedBanner((m) => (m === 'Already paired with this parent.' ? null : m)), 3000)
+      setPairedBanner('أنت مقترن بهذا الوالد مسبقًا.')
+      setTimeout(() => setPairedBanner((m) => (m === 'أنت مقترن بهذا الوالد مسبقًا.' ? null : m)), 3000)
       return
     }
     if (!pairDoneRef.current) {
@@ -180,8 +180,8 @@ export default function Profile({ mode }) {
     }
   }
 
-  const label = mode === 'parent' ? 'Parent Name' : 'Your Name'
-  const placeholder = mode === 'parent' ? 'e.g. Mom' : 'e.g. Alex'
+  const label = mode === 'parent' ? 'اسم الوالد' : 'اسمك'
+  const placeholder = mode === 'parent' ? 'مثال: أمي' : 'مثال: أحمد'
 
   const inputStyle = {
     padding: '10px',
@@ -195,7 +195,7 @@ export default function Profile({ mode }) {
 
   return (
     <div style={{ padding: `${spacing.base}px` }}>
-      <h2 style={{ ...typography.heading, color: colors.text.primary, marginBottom: `${spacing.xl}px`, textAlign: 'center' }}>Profile</h2>
+      <h2 style={{ ...typography.heading, color: colors.text.primary, marginBottom: `${spacing.xl}px`, textAlign: 'center' }}>الملف</h2>
 
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: `${spacing.xl}px` }}>
         <Avatar avatar={avatar} name={savedName} size={80} onClick={() => setShowPicker(true)} />
@@ -205,7 +205,7 @@ export default function Profile({ mode }) {
             disabled={photoLoading}
             style={{ fontSize: '12px', padding: '5px 14px', borderRadius: `${radius.md}px`, border: `1px solid ${colors.border}`, background: 'transparent', color: colors.text.primary, cursor: photoLoading ? 'wait' : 'pointer', display: 'flex', alignItems: 'center', gap: '5px', opacity: photoLoading ? 0.5 : 1 }}
           >
-            <Icon name="ImageSquare" size={14} color={colors.text.primary} /> Photo
+            <Icon name="ImageSquare" size={14} color={colors.text.primary} /> صورة
           </button>
           {avatar && avatar.type === 'custom' && (
             <button
@@ -213,7 +213,7 @@ export default function Profile({ mode }) {
               disabled={photoLoading}
               style={{ fontSize: '12px', padding: '5px 14px', borderRadius: `${radius.md}px`, border: '1px solid #D45F7A', background: 'transparent', color: '#D45F7A', cursor: photoLoading ? 'wait' : 'pointer', opacity: photoLoading ? 0.5 : 1 }}
             >
-              Remove
+              حذف
             </button>
           )}
         </div>
@@ -241,15 +241,15 @@ export default function Profile({ mode }) {
           />
         </label>
 
-        {saving && <p style={{ color: colors.text.muted, fontSize: '13px', margin: 0 }}>Saving...</p>}
-        {!saving && status === 'success' && <p style={{ color: colors.success, fontSize: '13px', margin: 0 }}>Saved.</p>}
-        {status === 'error' && <p style={{ color: colors.error, fontSize: '13px', margin: 0 }}>Failed to save name.</p>}
+        {saving && <p style={{ color: colors.text.muted, fontSize: '13px', margin: 0 }}>جارٍ الحفظ...</p>}
+        {!saving && status === 'success' && <p style={{ color: colors.success, fontSize: '13px', margin: 0 }}>تم الحفظ.</p>}
+        {status === 'error' && <p style={{ color: colors.error, fontSize: '13px', margin: 0 }}>تعذّر حفظ الاسم.</p>}
       </div>
 
       {mode === 'child' && (
         <div style={{ marginTop: `${spacing.xl}px` }}>
           <Collapsible
-            title="Parent"
+            title="الوالد"
             icon="User"
             open={parentsOpen}
             onToggle={() => setParentsOpen((o) => !o)}
@@ -278,13 +278,13 @@ export default function Profile({ mode }) {
             {parents.length === 0 && pairState === 'idle' && pairUiMode === 'initial' && (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: `${spacing.sm}px` }}>
                 <Button icon="QrCode" onClick={() => { window.callBare('haptic:tap'); handlePair(); }}>
-                  Scan Parent's QR Code
+                  امسح رمز QR من هاتف والدك
                 </Button>
                 <button
                   onClick={() => { window.callBare('haptic:tap'); setPairUiMode('paste'); }}
                   style={{ background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
                 >
-                  No camera? Paste the link
+                  لا توجد كاميرا؟ الصق الرابط
                 </button>
               </div>
             )}
@@ -300,18 +300,18 @@ export default function Profile({ mode }) {
                   autoFocus
                 />
                 <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>
-                  <Button style={{ flex: 1 }} variant="secondary" onClick={() => { setPairUiMode('initial'); setPasteUrl(''); }}>Cancel</Button>
-                  <Button style={{ flex: 1 }} onClick={() => { window.callBare('haptic:tap'); handlePasteAndPair(); }} disabled={!pasteUrl.trim()}>Pair</Button>
+                  <Button style={{ flex: 1 }} variant="secondary" onClick={() => { setPairUiMode('initial'); setPasteUrl(''); }}>إلغاء</Button>
+                  <Button style={{ flex: 1 }} onClick={() => { window.callBare('haptic:tap'); handlePasteAndPair(); }} disabled={!pasteUrl.trim()}>اقتران</Button>
                 </div>
               </div>
             )}
 
             {pairState === 'connecting' && (
-              <p style={{ color: colors.text.muted, fontSize: '14px', textAlign: 'center' }}>Connecting to parent...</p>
+              <p style={{ color: colors.text.muted, fontSize: '14px', textAlign: 'center' }}>جارٍ الاتصال بهاتف والدك...</p>
             )}
 
             {pairState === 'success' && (
-              <p style={{ color: colors.success, fontSize: '13px', margin: 0, textAlign: 'center' }}>Pairing in progress...</p>
+              <p style={{ color: colors.success, fontSize: '13px', margin: 0, textAlign: 'center' }}>جارٍ الاقتران...</p>
             )}
 
             {pairState === 'error' && (
@@ -319,7 +319,7 @@ export default function Profile({ mode }) {
                 <p style={{ color: colors.error, fontSize: '13px', margin: 0, textAlign: 'center' }}>{pairError}</p>
                 <div style={{ display: 'flex', justifyContent: 'center', marginTop: `${spacing.sm}px` }}>
                   <Button onClick={() => { window.callBare('haptic:tap'); setPairState('idle'); }}>
-                    Try Again
+                    حاول مرة أخرى
                   </Button>
                 </div>
               </>

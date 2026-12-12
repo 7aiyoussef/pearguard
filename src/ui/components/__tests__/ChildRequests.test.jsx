@@ -20,14 +20,14 @@ test('shows "Loading..." while requests:list is loading', () => {
   // Don't resolve the promise yet
   window.callBare.mockImplementation(() => new Promise(() => {}))
   render(<ChildRequests />)
-  expect(screen.getByText('Loading...')).toBeInTheDocument()
+  expect(screen.getByText('جارٍ التحميل...')).toBeInTheDocument()
 })
 
 test('shows "No requests yet." when list is empty', async () => {
   window.callBare.mockResolvedValue({ requests: [] })
   render(<ChildRequests />)
   await waitFor(() => {
-    expect(screen.getByText('No requests yet.')).toBeInTheDocument()
+    expect(screen.getByText('لا توجد طلبات بعد.')).toBeInTheDocument()
   })
 })
 
@@ -39,7 +39,7 @@ test('shows "Pending..." badge for pending requests', async () => {
   })
   render(<ChildRequests />)
   await waitFor(() => {
-    expect(screen.getByText('Pending...')).toBeInTheDocument()
+    expect(screen.getByText('بانتظار الرد...')).toBeInTheDocument()
   })
 })
 
@@ -51,7 +51,7 @@ test('shows "Approved!" badge for approved requests', async () => {
   })
   render(<ChildRequests />)
   await waitFor(() => {
-    expect(screen.getByText('Approved!')).toBeInTheDocument()
+    expect(screen.getByText('تمت الموافقة!')).toBeInTheDocument()
   })
 })
 
@@ -63,7 +63,7 @@ test('shows "Denied" badge for denied requests', async () => {
   })
   render(<ChildRequests />)
   await waitFor(() => {
-    expect(screen.getByText('Denied')).toBeInTheDocument()
+    expect(screen.getByText('رُفض')).toBeInTheDocument()
   })
 })
 
@@ -77,9 +77,9 @@ test('shows all three status badges together', async () => {
   })
   render(<ChildRequests />)
   await waitFor(() => {
-    expect(screen.getByText('Pending...')).toBeInTheDocument()
-    expect(screen.getByText('Approved!')).toBeInTheDocument()
-    expect(screen.getByText('Denied')).toBeInTheDocument()
+    expect(screen.getByText('بانتظار الرد...')).toBeInTheDocument()
+    expect(screen.getByText('تمت الموافقة!')).toBeInTheDocument()
+    expect(screen.getByText('رُفض')).toBeInTheDocument()
   })
 })
 
@@ -103,7 +103,7 @@ test('clicking "Clear resolved" fires a haptic:tap', async () => {
     ],
   })
   render(<ChildRequests />)
-  const btn = await screen.findByRole('button', { name: 'Clear resolved' })
+  const btn = await screen.findByRole('button', { name: 'مسح المنتهية' })
 
   window.callBare.mockClear()
   window.callBare.mockResolvedValue({ requests: [] })
@@ -121,7 +121,7 @@ test('"Clear resolved" button shows "Clearing..." and is disabled while clearing
     ],
   })
   render(<ChildRequests />)
-  const btn = await screen.findByRole('button', { name: 'Clear resolved' })
+  const btn = await screen.findByRole('button', { name: 'مسح المنتهية' })
 
   // Make requests:clear hang so the clearing state stays visible
   let resolveClear
@@ -133,7 +133,7 @@ test('"Clear resolved" button shows "Clearing..." and is disabled while clearing
   act(() => { btn.click() })
 
   await waitFor(() => {
-    expect(screen.getByRole('button', { name: 'Clearing...' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'جارٍ المسح...' })).toBeDisabled()
   })
 
   act(() => { resolveClear({ ok: true }) })
@@ -175,7 +175,7 @@ test('after request:updated event, list re-fetches', async () => {
   })
   render(<ChildRequests />)
   await waitFor(() => {
-    expect(screen.getByText('Pending...')).toBeInTheDocument()
+    expect(screen.getByText('بانتظار الرد...')).toBeInTheDocument()
   })
 
   window.callBare.mockClear()
@@ -190,7 +190,7 @@ test('after request:updated event, list re-fetches', async () => {
   })
 
   await waitFor(() => {
-    expect(screen.getByText('Approved!')).toBeInTheDocument()
+    expect(screen.getByText('تمت الموافقة!')).toBeInTheDocument()
   })
 })
 
@@ -202,9 +202,9 @@ test('"Clear resolved" button is hidden when all requests are pending', async ()
   })
   render(<ChildRequests />)
   await waitFor(() => {
-    expect(screen.getByText('Pending...')).toBeInTheDocument()
+    expect(screen.getByText('بانتظار الرد...')).toBeInTheDocument()
   })
-  expect(screen.queryByRole('button', { name: 'Clear resolved' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'مسح المنتهية' })).not.toBeInTheDocument()
 })
 
 test('"Clear resolved" button appears when a resolved request exists and calls requests:clear', async () => {
@@ -215,13 +215,13 @@ test('"Clear resolved" button appears when a resolved request exists and calls r
   })
   render(<ChildRequests />)
   await waitFor(() => {
-    expect(screen.getByRole('button', { name: 'Clear resolved' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'مسح المنتهية' })).toBeInTheDocument()
   })
 
   // After clicking, requests:clear is called followed by a reload
   window.callBare.mockClear()
   window.callBare.mockResolvedValue({ ok: true })
-  const btn = screen.getByRole('button', { name: 'Clear resolved' })
+  const btn = screen.getByRole('button', { name: 'مسح المنتهية' })
   act(() => { btn.click() })
 
   await waitFor(() => {
@@ -252,13 +252,13 @@ test("a denied request shows the parent's note under it, newest first", async ()
   ] })
   render(<ChildRequests />)
   expect(await screen.findByText('"homework first"')).toBeInTheDocument()
-  const names = screen.getAllByText(/More screen time|Roblox/).map((n) => n.textContent)
-  expect(names).toEqual(['More screen time', 'Roblox'])
+  const names = screen.getAllByText(/وقت شاشة إضافي|Roblox/).map((n) => n.textContent)
+  expect(names).toEqual(['وقت شاشة إضافي', 'Roblox'])
 })
 
 test('embedded in the Home sheet it drops its own page heading', async () => {
   window.callBare.mockResolvedValue({ requests: [] })
   render(<ChildRequests embedded />)
-  expect(await screen.findByText('No requests yet.')).toBeInTheDocument()
-  expect(screen.queryByText('My Requests')).not.toBeInTheDocument()
+  expect(await screen.findByText('لا توجد طلبات بعد.')).toBeInTheDocument()
+  expect(screen.queryByText('طلباتي')).not.toBeInTheDocument()
 })

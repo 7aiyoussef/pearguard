@@ -9,8 +9,8 @@ import { TourProvider, useTour } from './Tour.jsx';
 import { CHILD_TOUR_AFTER_PAIR_SLIDES } from './childTourSlides.js';
 
 const TABS = [
-  { key: 'home', label: 'Home', icon: 'House', Component: () => <ChildHome openDetail /> },
-  { key: 'profile', label: 'Profile', icon: 'User', Component: () => <Profile mode="child" /> },
+  { key: 'home', label: 'الرئيسية', icon: 'House', Component: () => <ChildHome openDetail /> },
+  { key: 'profile', label: 'الملف', icon: 'User', Component: () => <Profile mode="child" /> },
 ];
 
 function WelcomeCard({ onDismiss }) {
@@ -32,13 +32,13 @@ function WelcomeCard({ onDismiss }) {
       }}>
         <Icon name="Shield" size={36} color={colors.primary} />
         <h2 style={{ ...typography.heading, color: colors.text.primary, marginTop: `${spacing.md}px`, marginBottom: `${spacing.sm}px` }}>
-          Welcome to PearGuard
+          مرحبًا بك في Family Control
         </h2>
         <p style={{ ...typography.body, color: colors.text.secondary, lineHeight: '1.5', marginTop: 0, marginBottom: `${spacing.xl}px` }}>
-          Your parent uses PearGuard to help manage screen time on this device. Once you pair with them, we'll show you around.
+          يستخدم والدك هذا التطبيق لتنظيم استخدام هذا الهاتف. بعد الاقتران سنعرّفك على الشاشات.
         </p>
         <Button onClick={onDismiss} style={{ width: '100%' }}>
-          Got it
+          فهمت
         </Button>
       </div>
     </div>

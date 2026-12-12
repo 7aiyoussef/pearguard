@@ -55,7 +55,7 @@ module.exports = {
       await call(coparent, 'setMode', ['parent'])
       const coInvite = await call(coparent, 'invite:generate')
       let refused = false
-      try { await call(child, 'acceptInvite', [coInvite.inviteLink]) } catch (e) { refused = /already has a parent/.test(e.message) }
+      try { await call(child, 'acceptInvite', [coInvite.inviteLink]) } catch (e) { refused = /مقترن بوالد آخر/.test(e.message) }
       if (!refused) throw new Error('the child accepted a second parent')
       log('second parent refused')
 

@@ -25,7 +25,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
     setInvite(null);
     window.callBare('invite:generate')
       .then(setInvite)
-      .catch(() => setError('Could not create a code. Please try again.'));
+      .catch(() => setError('تعذّر إنشاء الرمز. حاول مرة أخرى.'));
   }
 
   useEffect(() => { generate(); }, []);
@@ -51,7 +51,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
     setSharing(true);
     try {
       await window.callBare('share:text', {
-        text: `Open this link on the child's phone to pair (valid 10 minutes, once):\n\n${invite.inviteLink}`,
+        text: `افتح هذا الرابط على هاتف الطفل للاقتران (صالح 10 دقائق ولمرة واحدة):\n\n${invite.inviteLink}`,
       });
     } catch {
       // share sheet dismissed
@@ -74,7 +74,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
   return (
     <div style={cardStyle}>
       <h3 style={{ ...typography.subheading, color: colors.text.primary, fontWeight: '600', margin: 0, marginBottom: `${spacing.sm}px`, textAlign: 'center' }}>
-        Add a Child Device
+        إضافة هاتف طفل
       </h3>
       <button
         onClick={onDismiss}
@@ -83,7 +83,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
           background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px`,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}
-        aria-label="Dismiss invite"
+        aria-label="إغلاق"
       >
         <Icon name="X" size={20} color={colors.text.muted} />
       </button>
@@ -91,23 +91,23 @@ export default function InviteCard({ onConnected, onDismiss }) {
       {error && (
         <>
           <p style={{ ...caption, color: colors.error, marginBottom: `${spacing.md}px` }}>{error}</p>
-          <div style={{ display: 'flex', justifyContent: 'center' }}><Button onClick={generate}>Try Again</Button></div>
+          <div style={{ display: 'flex', justifyContent: 'center' }}><Button onClick={generate}>حاول مرة أخرى</Button></div>
         </>
       )}
 
       {!error && expired && (
         <>
-          <p style={{ ...caption, marginBottom: `${spacing.md}px` }}>This code has expired.</p>
-          <div style={{ display: 'flex', justifyContent: 'center' }}><Button icon="QrCode" onClick={generate}>New Code</Button></div>
+          <p style={{ ...caption, marginBottom: `${spacing.md}px` }}>انتهت صلاحية هذا الرمز.</p>
+          <div style={{ display: 'flex', justifyContent: 'center' }}><Button icon="QrCode" onClick={generate}>رمز جديد</Button></div>
         </>
       )}
 
-      {!error && !expired && !invite && <p style={caption}>Creating code...</p>}
+      {!error && !expired && !invite && <p style={caption}>جارٍ إنشاء الرمز...</p>}
 
       {!error && !expired && invite && (
         <>
           <p style={{ ...caption, marginBottom: `${spacing.base}px` }}>
-            On the child's phone, open the app and scan this code. It works once, for 10 minutes.
+            افتح التطبيق على هاتف الطفل وامسح هذا الرمز. يعمل مرة واحدة ولمدة 10 دقائق.
           </p>
           <div style={{
             display: 'flex', justifyContent: 'center', marginBottom: `${spacing.base}px`,
@@ -116,7 +116,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
             <canvas ref={canvasRef} />
           </div>
           <p style={{ ...caption, color: colors.text.muted, fontStyle: 'italic', marginBottom: `${spacing.sm}px` }}>
-            Waiting for the child to connect...
+            بانتظار اتصال هاتف الطفل...
           </p>
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             <button
@@ -124,7 +124,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
               disabled={sharing}
               style={{ background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
             >
-              No camera? Share the link instead
+              لا توجد كاميرا؟ شارك الرابط بدلًا من ذلك
             </button>
           </div>
         </>

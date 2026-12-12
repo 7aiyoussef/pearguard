@@ -14,60 +14,11 @@ import { PARENT_TOUR_SLIDES, PARENT_TOUR_AFTER_PAIR_SLIDES } from './parentTourS
 
 const TWO_WEEKS = 14 * 24 * 60 * 60 * 1000;
 
-function DonationReminderModal({ onDonate, onDismiss }) {
-  const { colors, typography, spacing, radius } = useTheme();
-
-  return (
-    <div style={{
-      position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-      backgroundColor: 'rgba(0,0,0,0.75)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: `${spacing.xl}px`, zIndex: 490,
-    }}>
-      <div style={{
-        backgroundColor: colors.surface.card,
-        border: `1px solid ${colors.border}`,
-        borderRadius: '20px',
-        padding: `${spacing.xxl}px`,
-        width: '100%', maxWidth: '360px',
-        textAlign: 'center',
-      }}>
-        <div style={{ fontSize: '32px', marginBottom: `${spacing.md}px` }}>
-          <Icon name="Lightning" size={32} color={colors.primary} />
-        </div>
-        <h2 style={{ ...typography.heading, color: colors.text.primary, marginBottom: `${spacing.sm}px`, marginTop: 0 }}>
-          Enjoying PearGuard?
-        </h2>
-        <p style={{ ...typography.body, color: colors.text.secondary, marginBottom: `${spacing.xl}px`, marginTop: 0, lineHeight: '1.6' }}>
-          PearGuard is free and open source with no ads or subscriptions.
-          If you've received value from it, consider returning value to support development.
-        </p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
-          <Button onClick={onDonate} style={{ width: '100%' }}>
-            <Icon name="Lightning" size={16} color="#FFFFFF" /> Donate
-          </Button>
-          <Button variant="secondary" onClick={onDismiss} style={{ width: '100%' }}>
-            Maybe later
-          </Button>
-          <button
-            onClick={onDismiss}
-            style={{
-              background: 'none', border: 'none', cursor: 'pointer',
-              color: colors.text.muted, fontSize: '13px', padding: `${spacing.sm}px`,
-            }}
-          >
-            Already donated &#10003;
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 const TABS = [
-  { key: 'dashboard', label: 'Home', icon: 'House', Component: Dashboard },
-  { key: 'settings', label: 'Settings', icon: 'GearSix', Component: Settings },
-  { key: 'about', label: 'About', icon: 'Info', Component: AboutTab },
+  { key: 'dashboard', label: 'الرئيسية', icon: 'House', Component: Dashboard },
+  { key: 'settings', label: 'الإعدادات', icon: 'GearSix', Component: Settings },
+  { key: 'about', label: 'حول', icon: 'Info', Component: AboutTab },
 ];
 // Family Control: About is opened from Settings, not from the bar.
 const BAR_TABS = TABS.filter((t) => t.key !== 'about');
@@ -91,16 +42,16 @@ function WelcomeCard({ onDismiss }) {
       }}>
         <Icon name="Shield" size={36} color={colors.primary} />
         <h2 style={{ ...typography.heading, color: colors.text.primary, marginTop: `${spacing.md}px`, marginBottom: `${spacing.sm}px` }}>
-          Welcome to PearGuard
+          مرحبًا بك في Family Control
         </h2>
         <p style={{ ...typography.body, color: colors.text.secondary, lineHeight: '1.5', marginTop: 0, marginBottom: `${spacing.xl}px` }}>
           A private parental control app that runs peer-to-peer between your device and your child's. No servers, no accounts, no data collected.
         </p>
         <p style={{ ...typography.body, color: colors.text.secondary, lineHeight: '1.5', marginTop: 0, marginBottom: `${spacing.xl}px` }}>
-          Pair your first child to get started. We'll walk you through the rest right after.
+          اقرن هاتف طفلك الأول للبدء، وسنرشدك بعدها خطوة بخطوة.
         </p>
         <Button onClick={onDismiss} style={{ width: '100%' }}>
-          Got it
+          فهمت
         </Button>
       </div>
     </div>
@@ -117,11 +68,11 @@ function PinSetupOverlay({ onDone }) {
     e.preventDefault();
     const pinError = validatePin(pin);
     if (pinError) { setError(pinError); return; }
-    if (pin !== confirmPin) { setError('PINs do not match.'); setConfirmPin(''); return; }
+    if (pin !== confirmPin) { setError('الرمزان غير متطابقين.'); setConfirmPin(''); return; }
     setError(null);
     window.callBare('pin:set', { pin })
       .then(onDone)
-      .catch((err) => setError(err.message || 'Failed to set PIN. Please try again.'));
+      .catch((err) => setError(err.message || 'تعذّر حفظ الرمز. حاول مرة أخرى.'));
   }
 
   return (
@@ -147,41 +98,41 @@ function PinSetupOverlay({ onDone }) {
         marginBottom: `${spacing.xxl}px`,
       }}>
         <h2 style={{ ...typography.heading, color: colors.text.primary, marginBottom: `${spacing.sm}px`, marginTop: 0 }}>
-          Set Override PIN
+          تعيين رمز السماح
         </h2>
         <p style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.xl}px`, marginTop: 0 }}>
-          Children enter this PIN on the block screen to request temporary access.
+          يُدخل الطفل هذا الرمز على شاشة الحظر للحصول على وصول مؤقت.
         </p>
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.base}px` }}>
           <Input
-            label={`Set PIN (4 to ${MAX_PIN_LENGTH} digits)`}
+            label={`الرمز (من 4 إلى ${MAX_PIN_LENGTH} أرقام)`}
             value={pin}
             onChange={(e) => {
               setPin(e.target.value);
               setError(null);
             }}
-            placeholder="e.g. 1234"
+            placeholder="مثال: 1234"
             inputMode="numeric"
             maxLength={MAX_PIN_LENGTH}
-            aria-label="Set PIN"
+            aria-label="الرمز"
           />
           <Input
             id="pin-confirm-input"
-            label="Confirm PIN"
+            label="تأكيد الرمز"
             value={confirmPin}
             onChange={(e) => { setConfirmPin(e.target.value); setError(null); }}
-            placeholder="Repeat PIN"
+            placeholder="أعد كتابة الرمز"
             inputMode="numeric"
             maxLength={MAX_PIN_LENGTH}
-            aria-label="Confirm PIN"
+            aria-label="تأكيد الرمز"
           />
           {error && (
             <p style={{ ...typography.caption, color: colors.error, margin: 0 }} role="alert">
               {error}
             </p>
           )}
-          <Button type="submit" variant="primary" aria-label="Save PIN" style={{ width: '100%', padding: `${spacing.md}px` }}>
-            Save PIN
+          <Button type="submit" variant="primary" aria-label="حفظ الرمز" style={{ width: '100%', padding: `${spacing.md}px` }}>
+            حفظ الرمز
           </Button>
         </form>
       </div>
@@ -266,7 +217,8 @@ function ParentAppInner() {
     window.callBare('donation:check')
       .then(({ createdAt, dismissed }) => {
         if (dismissed) return;
-        if (!createdAt || Date.now() - createdAt >= TWO_WEEKS) setShowDonation(true);
+        // Family Control: no donation reminder.
+        void createdAt; void TWO_WEEKS;
       })
       .catch(() => {});
   }, [pinCheckState]);
@@ -283,7 +235,7 @@ function ParentAppInner() {
 
   useEffect(() => {
     const unsub = window.onBareEvent('child:connected', (data) => {
-      setBanner(`Successfully paired with ${data?.displayName || 'Child'}!`);
+      setBanner(`تم الاقتران مع ${data?.displayName || 'الطفل'}!`);
       setTimeout(() => {
         setBanner(null);
         setTab('dashboard');
@@ -342,19 +294,6 @@ function ParentAppInner() {
           : <ActiveTab />}
       </div>
       <TabBar tabs={BAR_TABS} activeTab={tab === 'about' ? 'settings' : tab} onTabChange={setTab} />
-      {showDonation && (
-        <DonationReminderModal
-          onDonate={() => {
-            window.callBare('donation:dismiss').catch(() => {});
-            setShowDonation(false);
-            setTab('about');
-          }}
-          onDismiss={() => {
-            window.callBare('donation:dismiss').catch(() => {});
-            setShowDonation(false);
-          }}
-        />
-      )}
       {showWelcome && (
         <WelcomeCard onDismiss={() => {
           window.callBare('pref:set', { key: 'onboarding:welcomeSeen', value: true }).catch(() => {});

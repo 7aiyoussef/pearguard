@@ -29,15 +29,15 @@ async function renderWith(invite) {
 test('shows the parent QR code straight away, with no method picker', async () => {
   await renderWith({ inviteLink: 'pear://pearguard/join?t=x', expiresAt: Date.now() + 600000 });
   expect(window.callBare).toHaveBeenCalledWith('invite:generate');
-  expect(screen.getByText(/scan this code/i)).toBeInTheDocument();
+  expect(screen.getByText(/امسح هذا الرمز/i)).toBeInTheDocument();
   expect(screen.queryByText(/Scan QR Code/i)).not.toBeInTheDocument();
 });
 
 test('an expired code is replaced by a New Code button', async () => {
   await renderWith({ inviteLink: 'pear://pearguard/join?t=x', expiresAt: Date.now() + 1000 });
   await act(async () => { jest.advanceTimersByTime(1500); });
-  expect(screen.getByText(/expired/i)).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /New Code/i })).toBeInTheDocument();
+  expect(screen.getByText(/انتهت صلاحية/i)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /رمز جديد/i })).toBeInTheDocument();
 });
 
 test('a child:connected event invokes onConnected', async () => {

@@ -23,15 +23,15 @@ public class DeviceAdminModule extends DeviceAdminReceiver {
 
     @Override
     public void onEnabled(Context context, Intent intent) {
-        Toast.makeText(context, "PearGuard: device admin enabled", Toast.LENGTH_SHORT).show();
+        Toast.makeText(context, "Family Control: تم تفعيل مسؤول الجهاز", Toast.LENGTH_SHORT).show();
     }
 
     @Override
     public CharSequence onDisableRequested(Context context, Intent intent) {
         // This string is shown in the confirmation dialog when the user tries to
         // remove device admin status. Make it clear that parental controls will stop.
-        return "Removing device admin will disable all PearGuard enforcement. " +
-            "A parent PIN is required to confirm.";
+        return "إزالة صلاحية مسؤول الجهاز توقف حماية Family Control. " +
+            "يجب إدخال رمز الوالد للتأكيد.";
     }
 
     @Override

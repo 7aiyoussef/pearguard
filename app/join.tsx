@@ -31,7 +31,7 @@ export default function JoinRoute () {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.text}>Connecting…</Text>
+      <Text style={styles.text}>جارٍ الاتصال…</Text>
     </View>
   )
 }

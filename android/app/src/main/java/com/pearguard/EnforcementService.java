@@ -530,10 +530,9 @@ public class EnforcementService extends Service {
                         if (shownWarnings.add(dedupKey)) {
                             int notifId = 2000 + i * 10 + t;
                             showWarningNotification(notifId,
-                                label + " starts in " + threshMin
-                                    + " minute" + (threshMin > 1 ? "s" : ""),
-                                "Apps will be restricted when \""
-                                    + label + "\" begins.");
+                                "«" + label + "» يبدأ بعد " + threshMin + " دقيقة",
+                                "ستُقيَّد التطبيقات عند بدء «"
+                                    + label + "».");
                         }
                     }
                 }
@@ -569,10 +568,8 @@ public class EnforcementService extends Service {
                         int notifId = 3000
                                 + (foregroundPkg.hashCode() & 0x7FFFFFFF) % 900 + t;
                         showWarningNotification(notifId,
-                            appName + ": " + threshMin
-                                + " minute" + (threshMin > 1 ? "s" : "")
-                                + " remaining",
-                            "Your daily limit for " + appName + " is almost up.");
+                            appName + ": بقي " + threshMin + " دقيقة",
+                            "يقترب انتهاء حدّك اليومي لـ" + appName + ".");
                     }
                 }
             }
@@ -608,9 +605,8 @@ public class EnforcementService extends Service {
                     if (shownWarnings.add(dedupKey)) {
                         int notifId = 4000 + t;
                         showWarningNotification(notifId,
-                            "Screen time: " + threshMin
-                                + " minute" + (threshMin > 1 ? "s" : "") + " left",
-                            "Your daily screen time limit is almost up.");
+                            "وقت الشاشة: بقي " + threshMin + " دقيقة",
+                            "يقترب انتهاء وقت الشاشة لهذا اليوم.");
                     }
                 }
             }
@@ -732,10 +728,10 @@ public class EnforcementService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                 WARNING_CHANNEL_ID,
-                "Upcoming Limit Warnings",
+                "تنبيهات قرب انتهاء الوقت",
                 NotificationManager.IMPORTANCE_HIGH
             );
-            channel.setDescription("Warnings before schedule blocks or time limits");
+            channel.setDescription("تنبيهات قبل انتهاء الحدود أو بدء الحظر");
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(channel);
         }
@@ -747,10 +743,10 @@ public class EnforcementService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID,
-                "PearGuard Active",
+                "الحماية تعمل",
                 NotificationManager.IMPORTANCE_LOW
             );
-            channel.setDescription("PearGuard parental controls are running");
+            channel.setDescription("الرقابة الأبوية تعمل");
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(channel);
         }
@@ -769,8 +765,8 @@ public class EnforcementService extends Service {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("PearGuard is active")
-            .setContentText("Parental controls are running")
+            .setContentTitle("Family Control يعمل")
+            .setContentText("الرقابة الأبوية تعمل")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true);
 

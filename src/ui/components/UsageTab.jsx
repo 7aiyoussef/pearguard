@@ -8,19 +8,19 @@ function timeAgo(timestamp) {
   if (!timestamp) return 'Never';
   const diffMs = Date.now() - new Date(timestamp).getTime();
   const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return 'الآن';
+  if (mins < 60) return `منذ ${mins} د`;
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
+  if (hrs < 24) return `منذ ${hrs} س`;
+  return `منذ ${Math.floor(hrs / 24)} يوم`;
 }
 
 function formatSeconds(s) {
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m`;
-  return `${s}s`;
+  if (h > 0) return `${h} س ${m} د`;
+  if (m > 0) return `${m} د`;
+  return `${s} ث`;
 }
 
 function UsageBar({ appName, todaySeconds, weekSeconds, dailyLimitSeconds, index, onHide }) {
@@ -45,8 +45,8 @@ function UsageBar({ appName, todaySeconds, weekSeconds, dailyLimitSeconds, index
         {onHide && (
           <button
             onClick={onHide}
-            title="Hide from usage"
-            aria-label={`Hide ${appName} from usage`}
+            title="إخفاء من الاستخدام"
+            aria-label={`إخفاء ${appName} من الاستخدام`}
             style={{ background: 'none', border: 'none', padding: '4px', cursor: 'pointer', color: colors.text.muted, display: 'flex', alignItems: 'center', borderRadius: `${radius.sm}px` }}
           >
             <Icon name="EyeSlash" size={18} />
@@ -54,7 +54,7 @@ function UsageBar({ appName, todaySeconds, weekSeconds, dailyLimitSeconds, index
         )}
       </div>
       <div>
-        <div style={{ fontSize: '12px', color: colors.text.secondary, marginBottom: '3px', marginTop: '6px' }}>Today: {formatSeconds(todaySeconds)}{dailyLimitSeconds ? ` of ${formatSeconds(dailyLimitSeconds)}` : ''}</div>
+        <div style={{ fontSize: '12px', color: colors.text.secondary, marginBottom: '3px', marginTop: '6px' }}>اليوم: {formatSeconds(todaySeconds)}{dailyLimitSeconds ? ` من ${formatSeconds(dailyLimitSeconds)}` : ''}</div>
         <div style={{ height: '8px', backgroundColor: colors.surface.elevated, borderRadius: `${radius.sm}px`, overflow: 'hidden' }}>
           <div
             style={{
@@ -133,7 +133,7 @@ export default function UsageTab({ childPublicKey, onShowReports }) {
       .catch((e) => console.error('[UsageTab] unhide failed:', e));
   }, [childPublicKey, refreshHidden]);
 
-  if (loading) return <div style={{ padding: `${spacing.base}px`, color: colors.text.muted, fontSize: '14px' }}>Loading usage data...</div>;
+  if (loading) return <div style={{ padding: `${spacing.base}px`, color: colors.text.muted, fontSize: '14px' }}>جارٍ تحميل بيانات الاستخدام...</div>;
 
   const apps = report && Array.isArray(report.apps) ? report.apps : [];
   const hasApps = apps.length > 0;
@@ -142,14 +142,14 @@ export default function UsageTab({ childPublicKey, onShowReports }) {
     <div style={{ padding: `${spacing.base}px` }}>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: `${spacing.xs}px`, marginBottom: `${spacing.base}px` }}>
         {onShowReports && (
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onShowReports(); }} style={{ fontSize: '12px', padding: '4px 12px' }}>See Reports</Button>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onShowReports(); }} style={{ fontSize: '12px', padding: '4px 12px' }}>التقارير</Button>
         )}
-        {report && <p style={{ fontSize: '12px', color: colors.text.muted, margin: 0 }}>Last synced: {timeAgo(report.lastSynced || report.timestamp)}</p>}
+        {report && <p style={{ fontSize: '12px', color: colors.text.muted, margin: 0 }}>آخر تحديث: {timeAgo(report.lastSynced || report.timestamp)}</p>}
       </div>
 
       {!hasApps && (
         <div style={{ color: colors.text.muted, fontSize: '14px', textAlign: 'center', marginBottom: `${spacing.base}px` }}>
-          No usage data yet. Data syncs every 15 minutes.
+          لا توجد بيانات استخدام بعد. تُحدَّث كل 15 دقيقة.
         </div>
       )}
 
@@ -172,7 +172,7 @@ export default function UsageTab({ childPublicKey, onShowReports }) {
             style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: colors.text.secondary, fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}
           >
             <Icon name={showHidden ? 'Eye' : 'EyeSlash'} size={16} />
-            {hidden.length} hidden {hidden.length === 1 ? 'app' : 'apps'}
+            {hidden.length} {hidden.length === 1 ? 'تطبيق مخفي' : 'تطبيقات مخفية'}
           </button>
           {showHidden && (
             <div style={{ marginTop: `${spacing.sm}px`, display: 'flex', flexDirection: 'column', gap: `${spacing.xs}px` }}>
@@ -183,7 +183,7 @@ export default function UsageTab({ childPublicKey, onShowReports }) {
                     onClick={() => handleUnhide(h.packageName)}
                     style={{ background: 'none', border: `1px solid ${colors.border}`, padding: '4px 10px', cursor: 'pointer', color: colors.text.secondary, fontSize: '12px', borderRadius: `${radius.sm}px` }}
                   >
-                    Unhide
+                    إظهار
                   </button>
                 </div>
               ))}

@@ -7,7 +7,7 @@ function ModeSetup() {
   const { colors, typography } = useTheme();
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', backgroundColor: colors.surface.base }}>
-      <p style={{ ...typography.body, color: colors.text.secondary }}>Waiting for setup...</p>
+      <p style={{ ...typography.body, color: colors.text.secondary }}>جارٍ الإعداد...</p>
     </div>
   );
 }

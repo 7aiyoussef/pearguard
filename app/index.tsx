@@ -278,7 +278,7 @@ function consumePendingNavigation (): Promise<void> {
 function buildHtml (appBundleJs: string): string {
   return [
     '<!DOCTYPE html>',
-    '<html lang="en">',
+    '<html lang="ar" dir="rtl">',
     '<head>',
     '<meta charset="UTF-8" />',
     '<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover" />',
@@ -415,7 +415,7 @@ export default function Root () {
               const path = await NativeModules.PearGuardDownloads.saveToDownloads(
                 filename, content, mimeType || 'application/json'
               )
-              NativeModules.PearGuardDownloads.showToast('Saved to ' + path, true)
+              NativeModules.PearGuardDownloads.showToast('حُفظ في ' + path, true)
               webViewRef.current?.injectJavaScript(
                 'window.__pearResponse(' + msg.id + ', ' + JSON.stringify({ ok: true, path }) + ');true;'
               )
@@ -946,12 +946,12 @@ export default function Root () {
               // Show a notification on the parent device when a child sends a time request
               if (msg.event === 'time:request:received') {
                 const { id: requestId, childDisplayName, appName, packageName, childPublicKey } = msg.data ?? {}
-                const childLabel = childDisplayName || 'Your child'
-                const appLabel = appName || packageName || 'an app'
+                const childLabel = childDisplayName || 'طفلك'
+                const appLabel = appName || packageName || 'تطبيق'
                 if (isAndroid) {
                   NativeModules.UsageStatsModule?.showTimeRequestNotification?.(childLabel, appLabel, childPublicKey || '')
                 } else {
-                  showNotification(childLabel + ' wants more time', appLabel, childPublicKey, 'activity')
+                  showNotification(childLabel + ' يريد وقتًا إضافيًا', appLabel, childPublicKey, 'activity')
                 }
                 // Mark notified so reconnect backfill doesn't re-fire this notification
                 if (requestId) sendToWorklet({ method: 'request:markNotified', args: { requestId } })
@@ -962,7 +962,7 @@ export default function Root () {
               if (msg.event === 'request:updated' && _mode === 'child') {
                 const { appName, packageName, status, note, notified } = msg.data ?? {}
                 if ((status === 'approved' || status === 'denied') && !notified) {
-                  const label = appName || packageName || 'an app'
+                  const label = appName || packageName || 'تطبيق'
                   NativeModules.UsageStatsModule?.showDecisionNotification?.(label, status, note || null)
                 }
               }
@@ -973,7 +973,7 @@ export default function Root () {
               // accusation. See src/bypass-reasons.js.
               if (msg.event === 'alert:bypass') {
                 const { childPublicKey, childDisplayName, reason } = msg.data ?? {}
-                const childName = childDisplayName || 'Your child'
+                const childName = childDisplayName || 'طفلك'
                 const { title, body } = describeBypassReason(reason, childName)
                 if (isAndroid) {
                   NativeModules.UsageStatsModule?.showBypassAlertNotification?.(title, body, childPublicKey || '')
@@ -995,7 +995,7 @@ export default function Root () {
               }
               if (msg.event === 'alert:grant_undelivered') {
                 const { childPublicKey, appDisplayName, body } = msg.data ?? {}
-                const title = appDisplayName || 'Time not delivered'
+                const title = appDisplayName || 'لم يصل الوقت'
                 if (isAndroid) {
                   NativeModules.UsageStatsModule?.showBypassAlertNotification?.(title, body || '', childPublicKey || '')
                 } else {
@@ -1005,27 +1005,27 @@ export default function Root () {
               // Show a notification on the parent device when a child uses the PIN override
               if (msg.event === 'alert:pin_override') {
                 const { childPublicKey, childDisplayName, appDisplayName } = msg.data ?? {}
-                const childName = childDisplayName || 'Your child'
-                const appLabel = appDisplayName || 'an app'
+                const childName = childDisplayName || 'طفلك'
+                const appLabel = appDisplayName || 'تطبيق'
                 if (isAndroid) {
                   NativeModules.UsageStatsModule?.showPinOverrideNotification?.(childName, appLabel, childPublicKey || '')
                 } else {
-                  showNotification('PIN Override', childName + ' used PIN to open ' + appLabel, childPublicKey, 'activity')
+                  showNotification('سماح بالرمز', childName + ' استخدم الرمز لفتح ' + appLabel, childPublicKey, 'activity')
                 }
               }
               // Notify the parent when a child hits a PIN lockout from repeated wrong guesses
               if (msg.event === 'alert:pin_failure') {
                 const { childPublicKey, childDisplayName, appDisplayName, failCount, lockoutMs } = msg.data ?? {}
-                const childName = childDisplayName || 'Your child'
-                const attempts = failCount ? failCount + ' wrong attempts' : 'Repeated wrong attempts'
-                const onApp = appDisplayName ? ' on ' + appDisplayName : ''
+                const childName = childDisplayName || 'طفلك'
+                const attempts = failCount ? failCount + ' محاولات خاطئة' : 'محاولات خاطئة متكررة'
+                const onApp = appDisplayName ? ' على ' + appDisplayName : ''
                 const lockMin = lockoutMs ? Math.max(1, Math.round(lockoutMs / 60000)) : 0
-                const lockedFor = lockMin ? ' Locked ' + lockMin + ' min.' : ''
+                const lockedFor = lockMin ? ' قُفل ' + lockMin + ' دقيقة.' : ''
                 const detail = attempts + onApp + '.' + lockedFor
                 if (isAndroid) {
                   NativeModules.UsageStatsModule?.showPinFailureNotification?.(childName, detail, childPublicKey || '')
                 } else {
-                  showNotification(childName + ' is guessing the PIN', detail, childPublicKey, 'activity')
+                  showNotification(childName + ' يحاول تخمين الرمز', detail, childPublicKey, 'activity')
                 }
               }
               // Notify about app installs — behaviour differs by mode:
@@ -1033,7 +1033,7 @@ export default function Root () {
               // Child: show "You installed a new app" notification (no childDisplayName = local event)
               if (msg.event === 'app:installed') {
                 const { childPublicKey, childDisplayName, appName, packageName, autoApproved } = msg.data ?? {}
-                const appLabel = appName || packageName || 'an app'
+                const appLabel = appName || packageName || 'تطبيق'
                 if (childDisplayName) {
                   // Parent device — message arrived from child over P2P
                   if (isAndroid) {
@@ -1042,8 +1042,8 @@ export default function Root () {
                     // Nothing to decide: the parent's auto-approve setting already
                     // allowed it. Land on the Apps tab so they can still block it.
                     showNotification(
-                      'New App Installed',
-                      childDisplayName + ' installed ' + appLabel + ' - allowed automatically',
+                      'تطبيق جديد',
+                      childDisplayName + ' ثبّت ' + appLabel + ' - سُمح به تلقائيًا',
                       childPublicKey,
                       'apps',
                     )
@@ -1052,8 +1052,8 @@ export default function Root () {
                     // install now is. Without the tab the parent lands on the dashboard
                     // and has to go looking for the decision we just told them to make.
                     showNotification(
-                      'New App Installed',
-                      childDisplayName + ' installed ' + appLabel + ' — approve or deny?',
+                      'تطبيق جديد',
+                      childDisplayName + ' ثبّت ' + appLabel + ' - هل توافق؟',
                       childPublicKey,
                       'activity',
                     )
@@ -1066,13 +1066,13 @@ export default function Root () {
               // Notify about app uninstalls — same mode-split pattern
               if (msg.event === 'app:uninstalled') {
                 const { childPublicKey, childDisplayName, appName, packageName } = msg.data ?? {}
-                const appLabel = appName || packageName || 'an app'
+                const appLabel = appName || packageName || 'تطبيق'
                 if (childDisplayName) {
                   // Parent device — message arrived from child over P2P
                   if (isAndroid) {
                     NativeModules.UsageStatsModule?.showAppUninstalledNotification?.(childDisplayName, appLabel, childPublicKey || '')
                   } else {
-                    showNotification('App Removed', childDisplayName + ' uninstalled ' + appLabel, childPublicKey)
+                    showNotification('حُذف تطبيق', childDisplayName + ' حذف ' + appLabel, childPublicKey)
                   }
                 } else if (_mode === 'child' && isAndroid) {
                   // Child device — local uninstall event
@@ -1458,7 +1458,7 @@ export default function Root () {
         visible={showScanner}
         onScanned={(url) => scanResolve.current?.(url)}
         onCancel={() => scanReject.current?.('cancelled')}
-        onPermissionDenied={() => scanReject.current?.('Camera permission denied. Please enable in Settings.')}
+        onPermissionDenied={() => scanReject.current?.('رُفض إذن الكاميرا. فعّله من الإعدادات.')}
       />
     </View>
   )

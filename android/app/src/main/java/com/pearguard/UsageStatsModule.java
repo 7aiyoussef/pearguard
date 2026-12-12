@@ -1442,17 +1442,17 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     REQUEST_CHANNEL_ID,
-                    "Child Time Requests",
+                    "طلبات الطفل",
                     NotificationManager.IMPORTANCE_HIGH
             );
-            channel.setDescription("Alerts when a child requests access to a blocked app");
+            channel.setDescription("تنبيه عندما يطلب الطفل الوصول إلى تطبيق محظور");
             nm.createNotificationChannel(channel);
         }
 
         PendingIntent pi = buildRequestsPendingIntent(childPublicKey, notificationId);
 
-        String title = childName + " is requesting access";
-        String body  = childName + " wants to use " + appName;
+        String title = childName + " يطلب وصولًا";
+        String body  = childName + " يريد استخدام " + appName;
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(reactContext, REQUEST_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
@@ -1485,7 +1485,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     REQUEST_CHANNEL_ID,
-                    "Child Time Requests",
+                    "طلبات الطفل",
                     NotificationManager.IMPORTANCE_HIGH
             );
             nm.createNotificationChannel(channel);
@@ -1517,7 +1517,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     REQUEST_CHANNEL_ID,
-                    "Child Time Requests",
+                    "طلبات الطفل",
                     NotificationManager.IMPORTANCE_HIGH
             );
             nm.createNotificationChannel(channel);
@@ -1527,8 +1527,8 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(reactContext, REQUEST_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(childName + " used PIN override")
-                .setContentText(childName + " bypassed " + appName + " using the PIN")
+                .setContentTitle(childName + " استخدم رمز السماح")
+                .setContentText(childName + " فتح " + appName + " باستخدام الرمز")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(pi);
@@ -1549,7 +1549,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     REQUEST_CHANNEL_ID,
-                    "Child Time Requests",
+                    "طلبات الطفل",
                     NotificationManager.IMPORTANCE_HIGH
             );
             nm.createNotificationChannel(channel);
@@ -1559,7 +1559,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(reactContext, REQUEST_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(childName + " is guessing the PIN")
+                .setContentTitle(childName + " يحاول تخمين الرمز")
                 .setContentText(detail)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
@@ -1577,7 +1577,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     REQUEST_CHANNEL_ID,
-                    "Child Time Requests",
+                    "طلبات الطفل",
                     NotificationManager.IMPORTANCE_HIGH
             );
             nm.createNotificationChannel(channel);
@@ -1587,14 +1587,14 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         // "expired" is nobody answering rather than a decision, so it must not
         // read as a refusal: the child did nothing wrong and can ask again.
         boolean expired = "expired".equals(decision);
-        String title = expired ? "No answer yet" : approved ? "Request approved" : "Request denied";
+        String title = expired ? "لا رد بعد" : approved ? "تمت الموافقة على طلبك" : "رُفض طلبك";
         String text = expired
-                ? "Your parent has not answered about " + appName + ". You can ask again."
+                ? "لم يرد والدك بشأن " + appName + ". يمكنك الطلب مرة أخرى."
                 : approved
-                ? "Your parent allowed more time on " + appName
+                ? "سمح والدك بوقت إضافي على " + appName
                 : note != null && !note.isEmpty()
-                ? "Your parent said no to " + appName + ": \"" + note + "\""
-                : "Your parent denied the request for " + appName;
+                ? "رفض والدك " + appName + ": «" + note + "»"
+                : "رفض والدك طلب " + appName;
 
         // Deep link to child's Requests tab so tapping the notification is actionable
         Intent intent = new Intent(Intent.ACTION_VIEW,
@@ -1632,19 +1632,19 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
-                    REQUEST_CHANNEL_ID, "Child Time Requests", NotificationManager.IMPORTANCE_HIGH);
+                    REQUEST_CHANNEL_ID, "طلبات الطفل", NotificationManager.IMPORTANCE_HIGH);
             nm.createNotificationChannel(channel);
         }
 
         boolean isSelf = "You".equals(childName);
         String title = isSelf
-                ? "You installed " + appName
-                : childName + " installed " + appName;
+                ? "ثبّتَّ " + appName
+                : childName + " ثبّت " + appName;
         String body = isSelf
-                ? appName + " has been installed on your device"
+                ? "تم تثبيت " + appName + " على هاتفك"
                 : autoApproved
-                    ? appName + " was allowed automatically"
-                    : appName + " is pending your approval";
+                    ? "سُمح بـ" + appName + " تلقائيًا"
+                    : appName + " بانتظار موافقتك";
 
         // The parent's copy of this notification says the app "is pending your
         // approval", so it must land ON the approval — the Activity inbox, where
@@ -1679,17 +1679,17 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
-                    REQUEST_CHANNEL_ID, "Child Time Requests", NotificationManager.IMPORTANCE_HIGH);
+                    REQUEST_CHANNEL_ID, "طلبات الطفل", NotificationManager.IMPORTANCE_HIGH);
             nm.createNotificationChannel(channel);
         }
 
         boolean isSelf = "You".equals(childName);
         String title = isSelf
-                ? "You uninstalled " + appName
-                : childName + " uninstalled " + appName;
+                ? "حذفتَ " + appName
+                : childName + " حذف " + appName;
         String body = isSelf
-                ? appName + " has been removed from your device"
-                : appName + " has been removed from " + childName + "'s device";
+                ? "حُذف " + appName + " من هاتفك"
+                : "حُذف " + appName + " من هاتف " + childName;
 
         PendingIntent pi = buildAlertsPendingIntent(childPublicKey, notificationId);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(reactContext, REQUEST_CHANNEL_ID)
@@ -1784,7 +1784,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
-                "pearguard_offline", "PearGuard Offline Alerts",
+                "pearguard_offline", "تنبيهات انقطاع الطفل",
                 NotificationManager.IMPORTANCE_HIGH);
             ch.setShowBadge(true);
             nm.createNotificationChannel(ch);
@@ -1793,8 +1793,8 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         PendingIntent pi = buildAlertsPendingIntent(childPublicKey, 8000 + childPublicKey.hashCode());
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(reactContext, "pearguard_offline")
-            .setContentTitle("PearGuard enforcement may be off")
-            .setContentText(childName + "'s device has not checked in — PearGuard may have been force-closed or app data cleared.")
+            .setContentTitle("قد تكون الحماية متوقفة")
+            .setContentText("لم يتصل هاتف " + childName + " منذ مدة. ربما أُغلق التطبيق بالقوة أو مُسحت بياناته.")
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
             .setContentIntent(pi)
             .setAutoCancel(true)

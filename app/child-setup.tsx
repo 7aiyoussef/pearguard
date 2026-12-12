@@ -34,41 +34,41 @@ function IconPair() {
 const PERMISSION_STEPS = {
   1: {
     Picture: BlockPicture,
-    title: 'Close blocked apps',
-    lead: 'When your child opens an app you blocked, PearGuard closes it and shows a screen where they can ask you for more time.',
+    title: 'إغلاق التطبيقات المحظورة',
+    lead: 'عندما يفتح طفلك تطبيقًا محظورًا، يغلقه Family Control ويعرض شاشة يستطيع منها طلب وقت إضافي منك.',
     description:
-      'PearGuard uses the Accessibility Service to enforce parental control rules on this device. When a restricted app is opened, PearGuard detects it and closes it. PearGuard does not read screen content, does not log keystrokes and does not send any Accessibility data off this device. Only the list of allowed and blocked apps is synced peer-to-peer with the paired parent device.',
+      'يستخدم Family Control خدمة تسهيلات الاستخدام لتطبيق قواعد الرقابة الأبوية على هذا الهاتف. عند فتح تطبيق محظور، يكتشفه التطبيق ويغلقه. لا يقرأ التطبيق محتوى الشاشة، ولا يسجّل ما يُكتب، ولا يرسل أي بيانات من تسهيلات الاستخدام خارج هذا الهاتف. تُرسل فقط قائمة التطبيقات المسموحة والمحظورة مباشرة إلى هاتف الوالد المقترن.',
     points: [
-      { icon: 'EyeSlash', text: 'Never reads the screen or what they type' },
-      { icon: 'LockSimple', text: 'Nothing it sees leaves this phone' },
+      { icon: 'EyeSlash', text: 'لا يقرأ الشاشة ولا ما يُكتب' },
+      { icon: 'LockSimple', text: 'لا يخرج شيء مما يراه من هذا الهاتف' },
     ],
-    hint: 'Android calls this "Accessibility". Find PearGuard in the list and turn it on, then come back.',
-    buttonLabel: 'Open Accessibility Settings',
+    hint: 'يسمّيها أندرويد «تسهيلات الاستخدام» (Accessibility). ابحث عن Family Control في القائمة وفعّله، ثم عُد إلى هنا.',
+    buttonLabel: 'فتح إعدادات تسهيلات الاستخدام',
     settingsAction: 'android.settings.ACCESSIBILITY_SETTINGS',
   },
   2: {
     Picture: UsagePicture,
-    title: 'Count time in each app',
-    lead: 'PearGuard adds up how long each app is open, so the daily limits you set end on time. You see the totals on your phone.',
+    title: 'حساب الوقت في كل تطبيق',
+    lead: 'يحسب التطبيق مدة فتح كل تطبيق، لتنتهي الحدود اليومية في وقتها. ترى المجموع على هاتفك.',
     description: '',
     points: [
-      { icon: 'Clock', text: 'Only which app and for how long' },
-      { icon: 'EyeSlash', text: 'Not what they watch, read or send' },
+      { icon: 'Clock', text: 'فقط اسم التطبيق والمدة' },
+      { icon: 'EyeSlash', text: 'لا ما يشاهده أو يقرؤه أو يرسله' },
     ],
-    hint: 'Android calls this "Usage access". Find PearGuard in the list and turn it on, then come back.',
-    buttonLabel: 'Open Usage Access Settings',
+    hint: 'يسمّيها أندرويد «الوصول إلى بيانات الاستخدام» (Usage access). ابحث عن Family Control في القائمة وفعّله، ثم عُد إلى هنا.',
+    buttonLabel: 'فتح إعدادات بيانات الاستخدام',
     settingsAction: 'android.settings.USAGE_ACCESS_SETTINGS',
   },
   3: {
     Picture: SleepPicture,
-    title: 'Keep working while it sleeps',
-    lead: 'When the phone sits in a bag at school, Android pauses apps to save battery. Allowing this keeps the rules working and your phone up to date.',
+    title: 'العمل أثناء سكون الهاتف',
+    lead: 'عندما يبقى الهاتف في الحقيبة، يوقف أندرويد التطبيقات لتوفير البطارية. السماح بهذا يبقي القواعد تعمل وهاتفك على اطلاع.',
     description: '',
     points: [
-      { icon: 'Shield', text: 'Without it, your phone may stop getting updates after a few hours' },
+      { icon: 'Shield', text: 'بدونه قد يتوقف هاتفك عن تلقي التحديثات بعد ساعات' },
     ],
-    hint: 'Tap the button, then tap Allow. You come back here by yourself.',
-    buttonLabel: 'Allow Background Running',
+    hint: 'اضغط الزر ثم اختر «سماح»، وستعود إلى هنا تلقائيًا.',
+    buttonLabel: 'السماح بالعمل في الخلفية',
     settingsAction: '',
   },
 } as const
@@ -80,8 +80,8 @@ function StepHead ({ step, total, config }: { step: number; total: number; confi
   return (
     <>
       <View style={styles.progressHead}>
-        <Text style={styles.progressText}>Setting up your child's phone</Text>
-        <Text style={styles.progressText}>{step} of {total}</Text>
+        <Text style={styles.progressText}>إعداد هاتف طفلك</Text>
+        <Text style={styles.progressText}>{step} من {total}</Text>
       </View>
       <View style={styles.progressBar}>
         {Array.from({ length: total }, (_, i) => (
@@ -225,14 +225,14 @@ export default function ChildSetupScreen() {
     const callBare = getBareCaller()
     if (!callBare) {
       setPairState('error')
-      setPairError('App not ready. Please wait a moment and try again.')
+      setPairError('التطبيق غير جاهز بعد. انتظر لحظة وحاول مرة أخرى.')
       return
     }
     try {
       await callBare('acceptInvite', [url])
     } catch (e: any) {
       setPairState('error')
-      setPairError(e.message || 'Failed to process invite. Please try again.')
+      setPairError(e.message || 'تعذّرت قراءة الدعوة. حاول مرة أخرى.')
       return
     }
     waitForParent(callBare)
@@ -257,13 +257,13 @@ export default function ChildSetupScreen() {
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.skipButton} onPress={skipBatteryOpt} activeOpacity={0.8}>
-          <Text style={styles.skipButtonText}>Skip for now</Text>
+          <Text style={styles.skipButtonText}>تخطٍّ الآن</Text>
         </TouchableOpacity>
 
         {polling ? (
           <View style={styles.waitingRow}>
             <ActivityIndicator size="small" color={colors.text.muted} />
-            <Text style={styles.waitingText}>Waiting for permission…</Text>
+            <Text style={styles.waitingText}>بانتظار الصلاحية…</Text>
           </View>
         ) : null}
       </ScrollView>
@@ -273,11 +273,11 @@ export default function ChildSetupScreen() {
   if (step === 4) {
     return (
       <View style={styles.container}>
-        <Text style={styles.stepLabel}>Step 4 of 4</Text>
+        <Text style={styles.stepLabel}>الخطوة 4 من 4</Text>
 
         <IconPair />
 
-        <Text style={styles.title}>Pair with your parent</Text>
+        <Text style={styles.title}>الاقتران مع والدك</Text>
         <Text style={styles.description}>
           Ask your parent to open PearGuard and tap "Add Child" on their Dashboard. Then scan the QR code they show you.
         </Text>
@@ -291,8 +291,8 @@ export default function ChildSetupScreen() {
         {pairState === 'connecting' ? (
           <View style={styles.connectingBox}>
             <ActivityIndicator size="large" color={colors.accent} />
-            <Text style={styles.connectingText}>Connecting to parent...</Text>
-            <Text style={styles.connectingSubText}>This may take up to 30 seconds.</Text>
+            <Text style={styles.connectingText}>جارٍ الاتصال بهاتف والدك...</Text>
+            <Text style={styles.connectingSubText}>قد يستغرق ذلك حتى 30 ثانية.</Text>
           </View>
         ) : (
           <>
@@ -301,7 +301,7 @@ export default function ChildSetupScreen() {
               onPress={() => { setPairError(null); setShowScanner(true) }}
               activeOpacity={0.8}
             >
-              <Text style={styles.buttonPairText}>Scan Parent's QR Code</Text>
+              <Text style={styles.buttonPairText}>امسح رمز QR من هاتف والدك</Text>
             </TouchableOpacity>
           </>
         )}
@@ -322,7 +322,7 @@ export default function ChildSetupScreen() {
 
       {isBypassRecovery && step === 1 && (
         <View style={styles.notifyBanner}>
-          <Text style={styles.notifyText}>Your parent has been notified of this change.</Text>
+          <Text style={styles.notifyText}>تم إبلاغ والدك بهذا التغيير.</Text>
         </View>
       )}
 
@@ -335,10 +335,10 @@ export default function ChildSetupScreen() {
       {polling ? (
         <View style={styles.waitingRow}>
           <ActivityIndicator size="small" color={colors.text.muted} />
-          <Text style={styles.waitingText}>Waiting for permission…</Text>
+          <Text style={styles.waitingText}>بانتظار الصلاحية…</Text>
         </View>
       ) : (
-        <Text style={styles.waitingText}>Tap the button above to open Settings</Text>
+        <Text style={styles.waitingText}>اضغط الزر في الأعلى لفتح الإعدادات</Text>
       )}
     </ScrollView>
   )

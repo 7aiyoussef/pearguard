@@ -49,9 +49,15 @@ Evidence: unit tests (`tests/secure-pairing.test.js`, `ChildCard.test.jsx`); har
 
 `tests/relayFallback.test.js`: 2 tests fail on upstream too (before any change).
 
-## Phase 3 (started before phone tests, at the owner's request)
+## Phase 1 on real phones
 
-Real-device enforcement is still NOT VERIFIED.
+The owner ran the 17-step phone checklist (pairing, block/unblock, status, protection off, offline, reboot, temporary access, unreachable alert, Wi-Fi vs mobile data) and reported all passing on 2026-12-12. Device models and Android versions were not reported.
+
+## Arabic interface
+
+All screens (parent, child, setup, block screen, notifications, alerts) are in Arabic, right-to-left. App name: Family Control. Block-reason strings in `AppBlockerModule` are Arabic and `getBlockCategory` matches the Arabic markers; keep the two in step. The hidden Rules tab and its preset dialog are not translated.
+
+## Phase 3
 
 - Already present in PearGuard and kept: several children per parent, block/allow several apps at once (`apps:decideBatch`), temporary access 15/30/60/120 min (a re-sent grant is deduplicated by its request id and does not restart), daily usage, last connected time.
 - New alerts on the parent (with a phone notification): protection turned off or limited (on the change only), and a child phone not connected for an hour (once per offline stretch). `src/health-alerts.js`.

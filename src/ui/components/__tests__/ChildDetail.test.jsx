@@ -27,7 +27,7 @@ test('renders child display name in header', () => {
 
 test('renders the four Family Control tabs and no Rules tab', () => {
   render(<ChildDetail child={MOCK_CHILD} onBack={() => {}} />);
-  ['Apps', 'Usage', 'Alerts', 'Settings'].forEach((label) => {
+  ['التطبيقات', 'الاستخدام', 'التنبيهات', 'الإعدادات'].forEach((label) => {
     expect(getTab(label)).toBeInTheDocument();
   });
   expect(screen.queryByRole('button', { name: /^Rules$/ })).not.toBeInTheDocument();
@@ -40,19 +40,19 @@ test('Apps tab is active by default', () => {
 
 test('clicking Usage tab shows Usage content with the child key', () => {
   render(<ChildDetail child={MOCK_CHILD} onBack={() => {}} />);
-  fireEvent.click(getTab('Usage'));
+  fireEvent.click(getTab('الاستخدام'));
   expect(screen.getByText('Usage content pk-alice')).toBeInTheDocument();
 });
 
 test('clicking Alerts tab shows the alerts list', () => {
   render(<ChildDetail child={MOCK_CHILD} onBack={() => {}} />);
-  fireEvent.click(getTab('Alerts'));
+  fireEvent.click(getTab('التنبيهات'));
   expect(screen.getByText('Activity content')).toBeInTheDocument();
 });
 
 test('clicking Settings tab shows the child settings', () => {
   render(<ChildDetail child={MOCK_CHILD} onBack={() => {}} />);
-  fireEvent.click(getTab('Settings'));
+  fireEvent.click(getTab('الإعدادات'));
   expect(screen.getByText('Advanced content')).toBeInTheDocument();
 });
 
@@ -67,10 +67,10 @@ test('back button calls onBack', () => {
 
 test('active tab is bold while others are not', () => {
   render(<ChildDetail child={MOCK_CHILD} onBack={() => {}} />);
-  expect(getTab('Apps')).toHaveStyle({ fontWeight: '600' });
-  expect(getTab('Usage')).toHaveStyle({ fontWeight: '400' });
+  expect(getTab('التطبيقات')).toHaveStyle({ fontWeight: '600' });
+  expect(getTab('الاستخدام')).toHaveStyle({ fontWeight: '400' });
 
-  fireEvent.click(getTab('Usage'));
-  expect(getTab('Usage')).toHaveStyle({ fontWeight: '600' });
-  expect(getTab('Apps')).toHaveStyle({ fontWeight: '400' });
+  fireEvent.click(getTab('الاستخدام'));
+  expect(getTab('الاستخدام')).toHaveStyle({ fontWeight: '600' });
+  expect(getTab('التطبيقات')).toHaveStyle({ fontWeight: '400' });
 });

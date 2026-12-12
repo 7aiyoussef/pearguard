@@ -11,6 +11,23 @@ public final class AppCategoryHelper {
 
     private AppCategoryHelper() {}
 
+    /** Family Control: Arabic display name for a stored (English) category. */
+    public static String arabicLabel(String category) {
+        if (category == null) return "أخرى";
+        switch (category) {
+            case "Games": return "الألعاب";
+            case "Social": return "التواصل الاجتماعي";
+            case "Video & Music": return "الفيديو والموسيقى";
+            case "Communication": return "الاتصال";
+            case "Education": return "التعليم";
+            case "Productivity": return "الإنتاجية";
+            case "News": return "الأخبار";
+            case "System": return "النظام";
+            case "Other": return "أخرى";
+            default: return category;
+        }
+    }
+
     public static String getCategory(ApplicationInfo ai) {
         // API 26+ exposes a category field populated from Play Store metadata
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && ai.category >= 0) {

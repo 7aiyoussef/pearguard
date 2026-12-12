@@ -849,38 +849,22 @@ describe('bare dispatch', () => {
       }
     }
 
-    test('a capability failure is not shown as a bypass attempt', async () => {
+    test('a service the phone stopped is not shown as a bypass attempt', async () => {
       const db = makeAlertDb([{
         id: 'bypass:1', type: 'bypass', timestamp: Date.now(),
-        reason: 'linux:extension-not-loaded',
-        appDisplayName: 'linux:extension-not-loaded',   // the raw slug, as stored
+        reason: 'accessibility_not_connected',
+        appDisplayName: 'accessibility_not_connected',   // the raw slug, as stored
         childPublicKey: 'pk-child', childDisplayName: 'Ben',
       }])
       const dispatch = createDispatch({ db, send: jest.fn(), getMode: () => 'parent', sendToPeer: jest.fn() })
 
       const [alert] = await dispatch('alerts:list', { childPublicKey: 'pk-child' })
       expect(alert.type).toBe('enforcement_off')
-      expect(alert.appDisplayName).not.toMatch(/^linux:/)
       expect(alert.appDisplayName).toMatch(/Ben/)
-      expect(alert.body).toMatch(/log out/i)
+      expect(alert.body).toMatch(/ليس من فعل Ben/)
     })
 
     test('real tampering is still typed as a bypass and still names what they did', async () => {
-      const db = makeAlertDb([{
-        id: 'bypass:2', type: 'bypass', timestamp: Date.now(),
-        reason: 'linux:extension-disabled',
-        appDisplayName: 'linux:extension-disabled',
-        childPublicKey: 'pk-child', childDisplayName: 'Ben',
-      }])
-      const dispatch = createDispatch({ db, send: jest.fn(), getMode: () => 'parent', sendToPeer: jest.fn() })
-
-      const [alert] = await dispatch('alerts:list', { childPublicKey: 'pk-child' })
-      expect(alert.type).toBe('bypass')
-      expect(alert.appDisplayName).toMatch(/Ben/)
-      expect(alert.body).toMatch(/turned off/i)
-    })
-
-    test('an Android reason keeps its meaning', async () => {
       const db = makeAlertDb([{
         id: 'bypass:3', type: 'bypass', timestamp: Date.now(),
         reason: 'accessibility_disabled',
@@ -891,7 +875,8 @@ describe('bare dispatch', () => {
 
       const [alert] = await dispatch('alerts:list', { childPublicKey: 'pk-child' })
       expect(alert.type).toBe('bypass')
-      expect(alert.body).toMatch(/Accessibility Service/)
+      expect(alert.appDisplayName).toMatch(/Ben/)
+      expect(alert.body).toMatch(/تسهيلات الاستخدام/)
     })
   })
 
@@ -2725,7 +2710,7 @@ describe('bare dispatch', () => {
       const { json } = await dispatchA('backup:export', {})
       const ctxB = makeCtx() // already has its own identity
       const dispatchB = createDispatch(ctxB)
-      await expect(dispatchB('backup:import', { jsonString: json })).rejects.toThrow(/not fresh/)
+      await expect(dispatchB('backup:import', { jsonString: json })).rejects.toThrow(/مُعدّ مسبقًا/)
     })
   })
 })

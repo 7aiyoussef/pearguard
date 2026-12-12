@@ -16,8 +16,8 @@ beforeEach(() => {
 describe('ChildApp', () => {
   it('renders Home and Profile tab buttons', () => {
     render(<ChildApp />)
-    expect(screen.getByText('Home')).toBeInTheDocument()
-    expect(screen.getByText('Profile')).toBeInTheDocument()
+    expect(screen.getByText('الرئيسية')).toBeInTheDocument()
+    expect(screen.getByText('الملف')).toBeInTheDocument()
   })
 
   it('renders ChildHome by default (initial tab is home)', () => {
@@ -28,7 +28,7 @@ describe('ChildApp', () => {
   it('renders Profile when Profile tab is clicked', () => {
     render(<ChildApp />)
 
-    const profileTab = screen.getByText('Profile')
+    const profileTab = screen.getByText('الملف')
     fireEvent.click(profileTab)
 
     expect(screen.getByText('ProfileScreen')).toBeInTheDocument()
@@ -37,11 +37,11 @@ describe('ChildApp', () => {
   it('renders ChildHome again when Home tab is clicked after switching', () => {
     render(<ChildApp />)
 
-    const profileTab = screen.getByText('Profile')
+    const profileTab = screen.getByText('الملف')
     fireEvent.click(profileTab)
     expect(screen.getByText('ProfileScreen')).toBeInTheDocument()
 
-    const homeTab = screen.getByText('Home')
+    const homeTab = screen.getByText('الرئيسية')
     fireEvent.click(homeTab)
     expect(screen.getByText('ChildHome')).toBeInTheDocument()
   })
@@ -49,8 +49,8 @@ describe('ChildApp', () => {
   it('active tab label is highlighted with the primary color', () => {
     render(<ChildApp />)
 
-    const homeLabel = screen.getByText('Home')
-    const profileLabel = screen.getByText('Profile')
+    const homeLabel = screen.getByText('الرئيسية')
+    const profileLabel = screen.getByText('الملف')
 
     // Home tab should be active initially: its label uses the primary color.
     expect(homeLabel).toHaveStyle({ color: ACTIVE_COLOR })

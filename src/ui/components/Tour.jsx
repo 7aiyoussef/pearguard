@@ -190,13 +190,13 @@ function TourSpotlight() {
           <span style={{ ...typography.caption, color: colors.text.muted }}>{index + 1} of {total}</span>
           <button
             onClick={() => { window.callBare('haptic:tap'); skip(); }}
-            aria-label="Skip tutorial"
+            aria-label="تخطي الجولة"
             style={{
               background: 'none', border: 'none', cursor: 'pointer',
               ...typography.caption, color: colors.text.muted, padding: `${spacing.xs}px`,
             }}
           >
-            Skip
+            تخطٍّ
           </button>
         </div>
         <h3 style={{ ...typography.subheading, fontWeight: '700', color: colors.text.primary, margin: 0, marginBottom: `${spacing.xs}px` }}>
@@ -209,7 +209,7 @@ function TourSpotlight() {
           {!isFirst && (
             <button
               onClick={() => { window.callBare('haptic:tap'); prev(); }}
-              aria-label="Previous"
+              aria-label="السابق"
               style={{
                 flex: 1,
                 padding: `${spacing.sm}px`,
@@ -221,12 +221,12 @@ function TourSpotlight() {
                 ...typography.body,
               }}
             >
-              Back
+              رجوع
             </button>
           )}
           <button
             onClick={() => { window.callBare('haptic:tap'); next(); }}
-            aria-label={isLast ? 'Finish tutorial' : 'Next'}
+            aria-label={isLast ? 'إنهاء الجولة' : 'التالي'}
             style={{
               flex: 1,
               padding: `${spacing.sm}px`,
@@ -239,7 +239,7 @@ function TourSpotlight() {
               fontWeight: '600',
             }}
           >
-            {isLast ? (currentSlide.cta || 'Get Started') : 'Next'}
+            {isLast ? (currentSlide.cta || 'ابدأ') : 'التالي'}
           </button>
         </div>
       </div>

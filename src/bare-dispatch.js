@@ -687,17 +687,17 @@ function createDispatch (ctx) {
         // args[0]: full pear://pearguard/join?t=... URL
         const { parseInviteLink } = require('./invite')
         const parsed = parseInviteLink(args[0])
-        if (!parsed.ok) throw new Error('invalid invite: ' + parsed.error)
+        if (!parsed.ok) throw new Error('رمز الدعوة غير صالح: ' + parsed.error)
         if (parsed.role === 'c') {
-          throw new Error('This is a child device QR code. Use the Add Child → Scan option on the parent device.')
+          throw new Error('هذا رمز هاتف طفل. امسح الرمز الذي يظهر على هاتف الوالد.')
         }
 
         const { parentPublicKey, swarmTopic, pairingSecret } = parsed
-        if (!pairingSecret) throw new Error('This invite is from an older version. Ask the parent to create a new one.')
+        if (!pairingSecret) throw new Error('هذه الدعوة من إصدار قديم. اطلب من الوالد إنشاء رمز جديد.')
         // One parent per child (Family Control v1).
         for await (const { value } of ctx.db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
           if (value && value.publicKey && value.publicKey !== parentPublicKey) {
-            throw new Error('This device already has a parent. Remove it from the parent\'s phone first.')
+            throw new Error('هذا الهاتف مقترن بوالد آخر. أزِله من هاتف ذلك الوالد أولًا.')
           }
         }
 
@@ -2387,7 +2387,7 @@ function createDispatch (ctx) {
         const { payload } = parseAndVerify(jsonString, KIND_BACKUP)
         const existingIdentity = await ctx.db.get('identity').catch(() => null)
         if (existingIdentity && !allowOverwrite) {
-          throw new Error('Device not fresh: identity already exists. Clear app data before importing.')
+          throw new Error('هذا الهاتف مُعدّ مسبقًا. امسح بيانات التطبيق قبل الاستيراد.')
         }
         await ctx.db.put('identity', payload.identity)
         if (payload.profile) await ctx.db.put('profile', payload.profile)

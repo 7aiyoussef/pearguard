@@ -25,11 +25,11 @@ test('a dashboard card grants bonus time without opening the child', async () =>
   await screen.findByText('Kiddo');
 
   // The card exposes a grant affordance separate from opening the child.
-  fireEvent.click(screen.getByLabelText('Grant bonus time to Kiddo'));
+  fireEvent.click(screen.getByLabelText('منح وقت إضافي لـKiddo'));
 
   // The shared grant sheet opens; pick 30m.
-  expect(await screen.findByText(/Grant bonus time to Kiddo\?/i)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '30m' }));
+  expect(await screen.findByText(/منح وقت إضافي لـKiddo؟/i)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '30 د' }));
 
   await waitFor(() => {
     expect(window.callBare).toHaveBeenCalledWith('time:grantGeneral', {
@@ -41,15 +41,15 @@ test('a dashboard card grants bonus time without opening the child', async () =>
   expect(call[1]).not.toHaveProperty('requestId');
 
   // Confirmation shown; the child detail view was never opened.
-  expect(await screen.findByText(/Bonus time granted/i)).toBeInTheDocument();
+  expect(await screen.findByText(/تم منح الوقت الإضافي/i)).toBeInTheDocument();
 });
 
 test('grant affordance does not trigger opening the child detail', async () => {
   render(<Dashboard />);
   await screen.findByText('Kiddo');
 
-  fireEvent.click(screen.getByLabelText('Grant bonus time to Kiddo'));
-  await screen.findByText(/Grant bonus time to Kiddo\?/i);
+  fireEvent.click(screen.getByLabelText('منح وقت إضافي لـKiddo'));
+  await screen.findByText(/منح وقت إضافي لـKiddo؟/i);
 
   // Opening the child would navigate away and unmount the card's name into a
   // header; the tab bar (Usage/Apps/…) must not be present.

@@ -26,7 +26,7 @@ beforeEach(() => {
 
 test('renders "Loading..." initially', () => {
   render(<ChildHome />)
-  expect(screen.getByText('Loading...')).toBeInTheDocument()
+  expect(screen.getByText('جارٍ التحميل...')).toBeInTheDocument()
 })
 
 test('shows greeting after data loads', async () => {
@@ -42,7 +42,7 @@ test('shows greeting after data loads', async () => {
   })
   render(<ChildHome />)
   await waitFor(() => {
-    expect(screen.getByText('Hi, Alex')).toBeInTheDocument()
+    expect(screen.getByText('مرحبًا يا Alex')).toBeInTheDocument()
   })
   expect(screen.getByText('2')).toBeInTheDocument()
 })
@@ -60,7 +60,7 @@ test('shows LockOverlay when locked', async () => {
   })
   render(<ChildHome />)
   await waitFor(() => {
-    expect(screen.getByText(/Device locked by Mom/)).toBeInTheDocument()
+    expect(screen.getByText(/الهاتف مقفل من Mom/)).toBeInTheDocument()
   })
 })
 
@@ -88,6 +88,6 @@ test('shows the next bedtime with its time and countdown', async () => {
   })
   render(<ChildHome />)
   await waitFor(() => {
-    expect(screen.getByText(/in 2h/)).toBeInTheDocument()
+    expect(screen.getByText(/خلال 2 س/)).toBeInTheDocument()
   })
 })

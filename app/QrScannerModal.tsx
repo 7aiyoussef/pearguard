@@ -88,13 +88,13 @@ export default function QrScannerModal ({
           />
           <View style={styles.overlay} pointerEvents="box-none">
             <TouchableOpacity style={styles.cancelBtn} onPress={onCancel}>
-              <Text style={styles.cancelText}>Cancel</Text>
+              <Text style={styles.cancelText}>إلغاء</Text>
             </TouchableOpacity>
           </View>
         </View>
       ) : (
         <View style={styles.waiting}>
-          <Text style={{ color: '#fff' }}>Opening the camera…</Text>
+          <Text style={{ color: '#fff' }}>جارٍ فتح الكاميرا…</Text>
         </View>
       )}
     </Modal>

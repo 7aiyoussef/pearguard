@@ -14,10 +14,10 @@ import PauseModal from './PauseModal.jsx';
 
 // Family Control: four screens per child (Apps, Usage, Alerts, Settings).
 const TABS = [
-  { key: 'apps', label: 'Apps', icon: 'SquaresFour' },
-  { key: 'usage', label: 'Usage', icon: 'ChartBar' },
-  { key: 'activity', label: 'Alerts', icon: 'ListBullets' },
-  { key: 'advanced', label: 'Settings', icon: 'GearSix' },
+  { key: 'apps', label: 'التطبيقات', icon: 'SquaresFour' },
+  { key: 'usage', label: 'الاستخدام', icon: 'ChartBar' },
+  { key: 'activity', label: 'التنبيهات', icon: 'ListBullets' },
+  { key: 'advanced', label: 'الإعدادات', icon: 'GearSix' },
 ];
 
 const TAB_COMPONENTS = { usage: UsageTab, apps: AppsTab, activity: ActivityTab };
@@ -86,7 +86,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
         backgroundColor: colors.surface.card,
       }}>
         <button onClick={onBack} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px` }}>
-          <Icon name="CaretLeft" size={20} color={colors.primary} />
+          <Icon name="CaretRight" size={20} color={colors.primary} />
         </button>
         <Avatar avatar={child.avatarThumb} name={child.displayName} size={32} />
         <span style={{
@@ -101,7 +101,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
         <button
           onClick={openPause}
           style={{ background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px` }}
-          aria-label={isPaused ? 'Free time active' : 'Pause protection'}
+          aria-label={isPaused ? 'الوقت الحر مفعّل' : 'إيقاف الحماية مؤقتًا'}
         >
           <Icon name="SunDim" size={20} color={isPaused ? colors.secondary : colors.text.muted} weight={isPaused ? 'fill' : 'regular'} />
         </button>
@@ -109,7 +109,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
         <button
           onClick={openGrant}
           style={{ background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px` }}
-          aria-label="Grant bonus time"
+          aria-label="منح وقت إضافي"
         >
           <Icon name="Clock" size={20} color={colors.text.muted} />
         </button>
@@ -117,7 +117,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
         <button
           onClick={onLockButtonClick}
           style={{ background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px` }}
-          aria-label={locked ? 'Unlock device' : 'Lock device'}
+          aria-label={locked ? 'فتح الهاتف' : 'قفل الهاتف'}
         >
           <Icon name={locked ? 'LockSimple' : 'LockSimpleOpen'} size={20} color={locked ? colors.error : colors.text.muted} />
         </button>
@@ -169,18 +169,18 @@ export default function ChildDetail({ child, initialTab, onBack }) {
       <Modal
         visible={confirmLock}
         onClose={() => { setConfirmLock(false); setLockMessage(''); }}
-        title={`Lock ${child.displayName}'s device?`}
+        title={`قفل هاتف ${child.displayName}؟`}
         footer={<>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setConfirmLock(false); setLockMessage(''); }} style={{ flex: 1 }}>Cancel</Button>
-          <Button variant="danger" icon="LockSimple" onClick={handleConfirmLock} style={{ flex: 1 }}>Lock</Button>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setConfirmLock(false); setLockMessage(''); }} style={{ flex: 1 }}>إلغاء</Button>
+          <Button variant="danger" icon="LockSimple" onClick={handleConfirmLock} style={{ flex: 1 }}>قفل</Button>
         </>}
       >
         <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px` }}>
-          This will immediately block all apps on {child.displayName}'s device until you unlock it.
+          سيتم حظر كل التطبيقات على هاتف {child.displayName} فورًا حتى تفتحه أنت.
         </div>
         <Input
-          label="Message (optional)"
-          placeholder="Shown to your child on the block screen"
+          label="رسالة (اختياري)"
+          placeholder="تظهر لطفلك على شاشة الحظر"
           value={lockMessage}
           onChange={(e) => setLockMessage(e.target.value.slice(0, 280))}
           maxLength={280}

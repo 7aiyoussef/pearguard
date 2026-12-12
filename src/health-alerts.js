@@ -12,15 +12,15 @@
 const UNREACHABLE_MS = 60 * 60 * 1000
 
 const PROTECTION_ALERT = {
-  disabled: { type: 'protection_off', title: 'Protection is off', body: (n) => `${n}'s phone reports that app blocking is turned off.` },
-  degraded: { type: 'protection_limited', title: 'Protection is limited', body: (n) => `${n}'s phone reports that app blocking is not fully working.` },
+  disabled: { type: 'protection_off', title: 'الحماية مطفأة', body: (n) => `يُبلغ هاتف ${n} أن حظر التطبيقات مطفأ.` },
+  degraded: { type: 'protection_limited', title: 'الحماية محدودة', body: (n) => `يُبلغ هاتف ${n} أن حظر التطبيقات لا يعمل بالكامل.` },
 }
 
 function protectionAlert (prevState, protection, childPublicKey, childDisplayName, now) {
   const state = protection && protection.state
   const def = PROTECTION_ALERT[state]
   if (!def || prevState === state) return null
-  const name = childDisplayName || 'Your child'
+  const name = childDisplayName || 'طفلك'
   return {
     id: 'protection:' + now,
     type: def.type,
@@ -37,15 +37,15 @@ function unreachableAlert (peer, isOnline, alreadyAlertedForLastSeen, now) {
   if (!peer || isOnline || !(peer.lastSeen > 0)) return null
   if (now - peer.lastSeen < UNREACHABLE_MS) return null
   if (alreadyAlertedForLastSeen === peer.lastSeen) return null
-  const name = peer.displayName || 'Your child'
+  const name = peer.displayName || 'طفلك'
   const hours = Math.floor((now - peer.lastSeen) / 3600000)
   return {
     id: 'unreachable:' + peer.lastSeen,
     type: 'unreachable',
     timestamp: now,
     lastSeen: peer.lastSeen,
-    appDisplayName: 'Phone not reachable',
-    body: `${name}'s phone has not connected for ${hours >= 1 ? hours + 'h' : 'an hour'}. Rules already on the phone keep working, but new changes cannot reach it.`,
+    appDisplayName: 'الهاتف غير متصل',
+    body: `لم يتصل هاتف ${name} منذ ${hours > 1 ? hours + ' ساعات' : 'ساعة'}. القواعد الموجودة على الهاتف تبقى تعمل، لكن التغييرات الجديدة لن تصل إليه.`,
     childPublicKey: peer.publicKey,
     childDisplayName: name,
   }

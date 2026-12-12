@@ -41,133 +41,58 @@ function isTamperReason(reason) {
  * @returns {{ title: string, body: string, tamper: boolean }}
  */
 function describeBypassReason(reason, childName) {
-  const who = childName || 'Your child'
+  // Family Control: Arabic wording, Android only (desktop reasons removed).
+  const who = childName || 'طفلك'
   const r = String(reason || '')
 
   switch (r) {
     // --- The child actively defeated enforcement -----------------------------
     case 'accessibility_disabled':
       return {
-        title: who + "'s parental controls disabled",
-        body: who + ' turned off the PearGuard Accessibility Service.',
+        title: 'الحماية معطّلة على هاتف ' + who,
+        body: who + ' أطفأ صلاحية تسهيلات الاستخدام الخاصة بالتطبيق.',
         tamper: true,
       }
     case 'device_admin_disabled':
       return {
-        title: who + "'s parental controls disabled",
-        body: who + " removed PearGuard's device administrator.",
+        title: 'الحماية معطّلة على هاتف ' + who,
+        body: who + ' أزال صلاحية مسؤول الجهاز الخاصة بالتطبيق.',
         tamper: true,
       }
     case 'force_stopped':
       return {
-        title: 'PearGuard was stopped on ' + who + "'s device",
-        body: who + ' force-stopped PearGuard. App blocking is not running.',
+        title: 'أُوقف التطبيق على هاتف ' + who,
+        body: who + ' أوقف التطبيق بالقوة. الحظر لا يعمل الآن.',
         tamper: true,
       }
 
-    // The accessibility/protection service is switched ON in settings but its
-    // process is not currently connected — the OS reclaimed it (memory pressure,
-    // etc.) rather than the child disabling it. Blocking silently no-ops while it
-    // reconnects, so the parent must be told, but this is NOT the child's doing
-    // (a deliberate turn-off is 'accessibility_disabled'; a force-stop is
-    // 'force_stopped'). No blame.
+    // The service is switched ON but the OS stopped it (memory pressure, etc.):
+    // not the child's doing, so no blame.
     case 'accessibility_not_connected':
       return {
-        title: 'App blocking paused on ' + who + "'s device",
-        body: "PearGuard's protection service was stopped by the device and is "
-          + 'restarting. Blocking is inactive until it reconnects — this is not '
-          + 'something ' + who + ' did.',
+        title: 'الحظر متوقف مؤقتًا على هاتف ' + who,
+        body: 'أوقف الهاتف خدمة الحماية ويعيد تشغيلها. الحظر لا يعمل حتى تعود، '
+          + 'وهذا ليس من فعل ' + who + '.',
         tamper: false,
       }
     case 'clock_changed':
       return {
-        title: 'Device clock changed',
-        body: who + ' changed the device clock, which can defeat daily limits and schedules.',
+        title: 'تم تغيير ساعة الهاتف',
+        body: who + ' غيّر ساعة الهاتف، وهذا قد يلغي الحدود اليومية والأوقات المحددة.',
         tamper: true,
       }
     case 'timezone_changed':
       return {
-        title: 'Device time zone changed',
-        body: who + ' changed the device time zone, which can defeat daily limits and schedules.',
-        tamper: true,
-      }
-
-    // --- PearGuard can't enforce here. NOT the child's fault. -----------------
-    case 'linux:unsupported-compositor':
-      return {
-        title: "App blocking isn't working on " + who + "'s PC",
-        body: "PearGuard can't monitor apps on this Linux desktop — its window system isn't supported. "
-          + 'Blocking is inactive until this is resolved. This is a PearGuard limitation, not something '
-          + who + ' did.',
-        tamper: false,
-      }
-    case 'linux:extension-not-loaded':
-      return {
-        title: 'Action needed on ' + who + "'s PC",
-        body: who + ' needs to log out and back in to finish enabling app blocking. '
-          + 'Blocking is inactive until then.',
-        tamper: false,
-      }
-    case 'linux:extension-out-of-date':
-      return {
-        title: "App blocking is off on " + who + "'s PC",
-        body: "PearGuard's app-blocking extension isn't compatible with the version of GNOME on this PC, "
-          + 'so blocking is inactive. A PearGuard update is needed — ' + who + ' did not do this.',
-        tamper: false,
-      }
-    case 'linux:extension-error':
-      return {
-        title: "App blocking is off on " + who + "'s PC",
-        body: "PearGuard's app-blocking extension crashed, so blocking is inactive. "
-          + 'Restarting the PC usually fixes it. This is a PearGuard fault, not something ' + who + ' did.',
-        tamper: false,
-      }
-    case 'linux:extension-missing':
-      // Could be a destructive child OR a failed install — we genuinely cannot
-      // tell from here, so state the fact and assign no blame.
-      return {
-        title: "App blocking is off on " + who + "'s PC",
-        body: "PearGuard's app-blocking extension is missing, so blocking is inactive. "
-          + 'PearGuard will try to reinstall it.',
-        tamper: false,
-      }
-
-    // --- Desktop (Windows/Linux) enforcement failed to run at all ------------
-    // Both are our fault, not the child's: the app-blocking service either never
-    // started, or its foreground poll wedged. Neither is reachable by anything a
-    // child does deliberately, so neither may read as an accusation.
-    case 'desktop:enforcement-init-failed':
-      return {
-        title: "App blocking isn't running on " + who + "'s PC",
-        body: "PearGuard couldn't start its app-blocking service on this PC, so nothing is being "
-          + 'blocked. Restarting the PC usually fixes it. This is a PearGuard fault, not something '
-          + who + ' did.',
-        tamper: false,
-      }
-    case 'desktop:foreground-monitor-stalled':
-      return {
-        title: 'App blocking has stopped on ' + who + "'s PC",
-        body: 'PearGuard can no longer tell which app is open on this PC, so blocking is inactive. '
-          + 'Restarting the PC usually fixes it. This is a PearGuard fault, not something '
-          + who + ' did.',
-        tamper: false,
-      }
-
-    // The one Linux extension case we CAN attribute: the switch was turned off.
-    case 'linux:extension-disabled':
-      return {
-        title: who + "'s parental controls disabled",
-        body: who + " turned off PearGuard's app-blocking extension.",
+        title: 'تم تغيير المنطقة الزمنية',
+        body: who + ' غيّر المنطقة الزمنية للهاتف، وهذا قد يلغي الحدود اليومية والأوقات المحددة.',
         tamper: true,
       }
 
     default:
-      // Unknown/legacy reason: state the true, minimal thing. Do NOT guess at a
-      // cause — inventing "your child disabled protection" for a reason we don't
-      // recognise is exactly the false accusation this module exists to prevent.
+      // An unrecognised reason. Don't guess at blame.
       return {
-        title: 'App blocking is off',
-        body: 'App blocking is not running on ' + who + "'s device.",
+        title: 'الحماية متوقفة على هاتف ' + who,
+        body: 'الحظر لا يعمل على هاتف ' + who + (r ? ' (' + r + ').' : '.'),
         tamper: false,
       }
   }

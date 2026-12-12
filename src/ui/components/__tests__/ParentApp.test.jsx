@@ -16,9 +16,9 @@ jest.mock('../Settings.jsx', () => () => <div>Settings panel</div>);
 
 test('renders the Home and Settings tab buttons (About opens from Settings)', async () => {
   render(<ParentApp />);
-  expect(await screen.findByText('Home')).toBeInTheDocument();
-  expect(screen.getByText('Settings')).toBeInTheDocument();
-  expect(screen.queryByText('About')).not.toBeInTheDocument();
+  expect(await screen.findByText('الرئيسية')).toBeInTheDocument();
+  expect(screen.getByText('الإعدادات')).toBeInTheDocument();
+  expect(screen.queryByText('حول')).not.toBeInTheDocument();
 });
 
 test('Dashboard panel is shown by default', async () => {
@@ -29,7 +29,7 @@ test('Dashboard panel is shown by default', async () => {
 test('clicking Settings tab shows Settings panel', async () => {
   render(<ParentApp />);
   await screen.findByText('Dashboard panel');
-  fireEvent.click(screen.getByText('Settings'));
+  fireEvent.click(screen.getByText('الإعدادات'));
   expect(screen.getByText('Settings panel')).toBeInTheDocument();
 });
 
@@ -41,9 +41,9 @@ test('shows pairing banner when child:connected fires', async () => {
   });
   render(<ParentApp />);
   await screen.findByText('Dashboard panel');
-  expect(screen.queryByText(/successfully paired/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/تم الاقتران/i)).not.toBeInTheDocument();
   act(() => connectedHandler({ displayName: 'Alice' }));
-  expect(screen.getByText(/successfully paired with alice/i)).toBeInTheDocument();
+  expect(screen.getByText(/تم الاقتران/i)).toBeInTheDocument();
 });
 
 test('does not subscribe to child:reconnected (banner is first-pairing only)', async () => {
@@ -60,8 +60,8 @@ test('does not subscribe to child:reconnected (banner is first-pairing only)', a
 test('active tab label is highlighted with the primary color', async () => {
   const PRIMARY = 'rgb(76, 175, 80)'; // #4CAF50
   render(<ParentApp />);
-  const dashLabel = await screen.findByText('Home');
-  const settingsLabel = screen.getByText('Settings');
+  const dashLabel = await screen.findByText('الرئيسية');
+  const settingsLabel = screen.getByText('الإعدادات');
 
   // Dashboard is the default active tab.
   expect(dashLabel).toHaveStyle({ color: PRIMARY });
@@ -70,8 +70,8 @@ test('active tab label is highlighted with the primary color', async () => {
   fireEvent.click(settingsLabel);
 
   // Active highlight moves to Settings.
-  expect(screen.getByText('Settings')).toHaveStyle({ color: PRIMARY });
-  expect(screen.getByText('Home')).not.toHaveStyle({ color: PRIMARY });
+  expect(screen.getByText('الإعدادات')).toHaveStyle({ color: PRIMARY });
+  expect(screen.getByText('الرئيسية')).not.toHaveStyle({ color: PRIMARY });
 });
 
 test('shows PIN setup overlay when pin:isSet returns false', async () => {
@@ -81,10 +81,10 @@ test('shows PIN setup overlay when pin:isSet returns false', async () => {
   });
   render(<ParentApp />);
   await waitFor(() => {
-    expect(screen.getByLabelText('Set PIN')).toBeInTheDocument();
-    expect(screen.getByLabelText('Confirm PIN')).toBeInTheDocument();
+    expect(screen.getByLabelText('الرمز')).toBeInTheDocument();
+    expect(screen.getByLabelText('تأكيد الرمز')).toBeInTheDocument();
   });
-  expect(screen.queryByText('Dashboard')).not.toBeInTheDocument();
+  expect(screen.queryByText('الرئيسية')).not.toBeInTheDocument();
 });
 
 test('dismisses PIN overlay and shows dashboard after pin:set succeeds', async () => {
@@ -93,13 +93,13 @@ test('dismisses PIN overlay and shows dashboard after pin:set succeeds', async (
     return Promise.resolve({});
   });
   render(<ParentApp />);
-  await waitFor(() => screen.getByLabelText('Set PIN'));
+  await waitFor(() => screen.getByLabelText('الرمز'));
 
-  fireEvent.change(screen.getByLabelText('Set PIN'), { target: { value: '1234' } });
-  fireEvent.change(screen.getByLabelText('Confirm PIN'), { target: { value: '1234' } });
-  fireEvent.click(screen.getByRole('button', { name: /save pin/i }));
+  fireEvent.change(screen.getByLabelText('الرمز'), { target: { value: '1234' } });
+  fireEvent.change(screen.getByLabelText('تأكيد الرمز'), { target: { value: '1234' } });
+  fireEvent.click(screen.getByRole('button', { name: /حفظ الرمز/i }));
 
   await waitFor(() => {
-    expect(screen.getByText('Home')).toBeInTheDocument();
+    expect(screen.getByText('الرئيسية')).toBeInTheDocument();
   });
 });
