@@ -839,6 +839,12 @@ export default function Settings() {
         </div>
       )}
 
+      <div style={{ display: 'flex', justifyContent: 'center', marginTop: `${spacing.lg}px` }}>
+        <Button variant="secondary" icon="Info" onClick={() => { window.callBare('haptic:tap'); window.__pearTourNavigate?.('about'); }}>
+          About
+        </Button>
+      </div>
+
       {/* No global save button: every section on this page persists on change. */}
       <div style={{ height: `${spacing.xxl}px` }} />
     </div>

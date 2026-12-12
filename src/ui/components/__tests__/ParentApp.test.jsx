@@ -14,11 +14,11 @@ beforeEach(() => {
 jest.mock('../Dashboard.jsx', () => () => <div>Dashboard panel</div>);
 jest.mock('../Settings.jsx', () => () => <div>Settings panel</div>);
 
-test('renders all three tab buttons', async () => {
+test('renders the Home and Settings tab buttons (About opens from Settings)', async () => {
   render(<ParentApp />);
-  expect(await screen.findByText('Dashboard')).toBeInTheDocument();
+  expect(await screen.findByText('Home')).toBeInTheDocument();
   expect(screen.getByText('Settings')).toBeInTheDocument();
-  expect(screen.getByText('About')).toBeInTheDocument();
+  expect(screen.queryByText('About')).not.toBeInTheDocument();
 });
 
 test('Dashboard panel is shown by default', async () => {
@@ -60,7 +60,7 @@ test('does not subscribe to child:reconnected (banner is first-pairing only)', a
 test('active tab label is highlighted with the primary color', async () => {
   const PRIMARY = 'rgb(76, 175, 80)'; // #4CAF50
   render(<ParentApp />);
-  const dashLabel = await screen.findByText('Dashboard');
+  const dashLabel = await screen.findByText('Home');
   const settingsLabel = screen.getByText('Settings');
 
   // Dashboard is the default active tab.
@@ -71,7 +71,7 @@ test('active tab label is highlighted with the primary color', async () => {
 
   // Active highlight moves to Settings.
   expect(screen.getByText('Settings')).toHaveStyle({ color: PRIMARY });
-  expect(screen.getByText('Dashboard')).not.toHaveStyle({ color: PRIMARY });
+  expect(screen.getByText('Home')).not.toHaveStyle({ color: PRIMARY });
 });
 
 test('shows PIN setup overlay when pin:isSet returns false', async () => {
@@ -100,6 +100,6 @@ test('dismisses PIN overlay and shows dashboard after pin:set succeeds', async (
   fireEvent.click(screen.getByRole('button', { name: /save pin/i }));
 
   await waitFor(() => {
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    expect(screen.getByText('Home')).toBeInTheDocument();
   });
 });

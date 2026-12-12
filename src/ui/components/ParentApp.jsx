@@ -65,10 +65,12 @@ function DonationReminderModal({ onDonate, onDismiss }) {
 }
 
 const TABS = [
-  { key: 'dashboard', label: 'Dashboard', icon: 'House', Component: Dashboard },
+  { key: 'dashboard', label: 'Home', icon: 'House', Component: Dashboard },
   { key: 'settings', label: 'Settings', icon: 'GearSix', Component: Settings },
   { key: 'about', label: 'About', icon: 'Info', Component: AboutTab },
 ];
+// Family Control: About is opened from Settings, not from the bar.
+const BAR_TABS = TABS.filter((t) => t.key !== 'about');
 
 function WelcomeCard({ onDismiss }) {
   const { colors, typography, spacing, radius } = useTheme();
@@ -339,7 +341,7 @@ function ParentAppInner() {
           ? <Dashboard />
           : <ActiveTab />}
       </div>
-      <TabBar tabs={TABS} activeTab={tab} onTabChange={setTab} />
+      <TabBar tabs={BAR_TABS} activeTab={tab === 'about' ? 'settings' : tab} onTabChange={setTab} />
       {showDonation && (
         <DonationReminderModal
           onDonate={() => {

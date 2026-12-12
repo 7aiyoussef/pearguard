@@ -6,26 +6,25 @@ import Avatar from './Avatar.jsx';
 import UsageTab from './UsageTab.jsx';
 import AppsTab from './AppsTab.jsx';
 import ActivityTab from './ActivityTab.jsx';
-import RulesTab from './RulesTab.jsx';
 import AdvancedTab from './AdvancedTab.jsx';
 import Modal from './primitives/Modal.jsx';
 import Input from './primitives/Input.jsx';
 import GrantTimeModal from './GrantTimeModal.jsx';
 import PauseModal from './PauseModal.jsx';
 
+// Family Control: four screens per child (Apps, Usage, Alerts, Settings).
 const TABS = [
-  { key: 'usage', label: 'Usage', icon: 'ChartBar' },
   { key: 'apps', label: 'Apps', icon: 'SquaresFour' },
-  { key: 'activity', label: 'Activity', icon: 'ListBullets' },
-  { key: 'rules', label: 'Rules', icon: 'Shield' },
-  { key: 'advanced', label: 'Advanced', icon: 'GearSix' },
+  { key: 'usage', label: 'Usage', icon: 'ChartBar' },
+  { key: 'activity', label: 'Alerts', icon: 'ListBullets' },
+  { key: 'advanced', label: 'Settings', icon: 'GearSix' },
 ];
 
-const TAB_COMPONENTS = { usage: UsageTab, apps: AppsTab, activity: ActivityTab, rules: RulesTab };
+const TAB_COMPONENTS = { usage: UsageTab, apps: AppsTab, activity: ActivityTab };
 
 export default function ChildDetail({ child, initialTab, onBack }) {
   const { colors, typography, spacing, radius } = useTheme();
-  const [tab, setTab] = useState(initialTab || 'usage');
+  const [tab, setTab] = useState(TABS.some((t) => t.key === initialTab) ? initialTab : 'apps');
   // Listen for notification deep link events directly so we always switch tab,
   // even when the same tab value is requested consecutively (prop wouldn't change).
   useEffect(() => {

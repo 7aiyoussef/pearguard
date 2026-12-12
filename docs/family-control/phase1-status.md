@@ -48,3 +48,12 @@ Evidence: unit tests (`tests/secure-pairing.test.js`, `ChildCard.test.jsx`); har
 ## Known pre-existing failure
 
 `tests/relayFallback.test.js`: 2 tests fail on upstream too (before any change).
+
+## Phase 3 (started before phone tests, at the owner's request)
+
+Real-device enforcement is still NOT VERIFIED.
+
+- Already present in PearGuard and kept: several children per parent, block/allow several apps at once (`apps:decideBatch`), temporary access 15/30/60/120 min (a re-sent grant is deduplicated by its request id and does not restart), daily usage, last connected time.
+- New alerts on the parent (with a phone notification): protection turned off or limited (on the change only), and a child phone not connected for an hour (once per offline stretch). `src/health-alerts.js`.
+- Parent screens: Home and Settings in the bar (About opens from Settings). Per child: Apps, Usage, Alerts, Settings. The Rules tab (schedules, daily screen-time cap, contacts) is hidden; its code is kept so it can come back.
+- Harness: `21-two-children`.
