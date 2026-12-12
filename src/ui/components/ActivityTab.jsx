@@ -20,6 +20,9 @@ const TYPE_META = {
   pin_override:    { label: 'PIN Override',     icon: 'LockSimpleOpen' },
   pin_failure:     { label: 'PIN Guessing',     icon: 'Warning' },
   grant_undelivered: { label: 'Time Not Delivered', icon: 'Clock' },
+  protection_off:     { label: 'Protection Off',     icon: 'Warning' },
+  protection_limited: { label: 'Protection Limited', icon: 'Warning' },
+  unreachable:        { label: 'Not Reachable',      icon: 'Warning' },
 };
 
 // A request row's badge depends on what is actually being asked, not just on the
@@ -35,7 +38,8 @@ function metaFor(item) {
 
 function typeColor(type, colors) {
   // Amber, not red: the parent must still act, but nobody is being accused.
-  if (type === 'enforcement_off' || type === 'grant_undelivered') return colors.secondary;
+  if (type === 'protection_off') return colors.error;
+  if (type === 'enforcement_off' || type === 'grant_undelivered' || type === 'protection_limited' || type === 'unreachable') return colors.secondary;
   if (type === 'bypass' || type === 'app_uninstalled' || type === 'pin_failure') return colors.error;
   if (type === 'time_request' || type === 'pin_use' || type === 'pin_override') return colors.secondary;
   if (type === 'app_installed') return colors.success;
@@ -331,7 +335,9 @@ export default function ActivityTab({ childPublicKey }) {
     const unsubOverride    = window.onBareEvent('alert:pin_override',    reload);
     const unsubFailure     = window.onBareEvent('alert:pin_failure',     reload);
     const unsubUndelivered = window.onBareEvent('alert:grant_undelivered', reload);
-    return () => { unsubBypass(); unsubRequest(); unsubInstalled(); unsubUninstalled(); unsubUpdated(); unsubOverride(); unsubFailure(); unsubUndelivered(); };
+    const unsubProtection  = window.onBareEvent('alert:protection',      reload);
+    const unsubUnreachable = window.onBareEvent('alert:unreachable',     reload);
+    return () => { unsubBypass(); unsubRequest(); unsubInstalled(); unsubUninstalled(); unsubUpdated(); unsubOverride(); unsubFailure(); unsubUndelivered(); unsubProtection(); unsubUnreachable(); };
   }, [childPublicKey]);
 
   function handleDismiss(item) {

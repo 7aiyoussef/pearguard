@@ -983,6 +983,16 @@ export default function Root () {
               }
               // A grant the child's phone never picked up was cancelled; say so
               // rather than let it vanish from the Apps tab.
+              // Family Control: protection changed, or the child phone went quiet.
+              if (msg.event === 'alert:protection' || msg.event === 'alert:unreachable') {
+                const { childPublicKey, appDisplayName, body } = msg.data ?? {}
+                const title = appDisplayName || 'Family Control'
+                if (isAndroid) {
+                  NativeModules.UsageStatsModule?.showBypassAlertNotification?.(title, body || '', childPublicKey || '')
+                } else {
+                  showNotification(title, body || '', childPublicKey, 'activity')
+                }
+              }
               if (msg.event === 'alert:grant_undelivered') {
                 const { childPublicKey, appDisplayName, body } = msg.data ?? {}
                 const title = appDisplayName || 'Time not delivered'

@@ -16501,7 +16501,10 @@
     app_uninstalled: { label: "App Uninstalled", icon: "Trash" },
     pin_override: { label: "PIN Override", icon: "LockSimpleOpen" },
     pin_failure: { label: "PIN Guessing", icon: "Warning" },
-    grant_undelivered: { label: "Time Not Delivered", icon: "Clock" }
+    grant_undelivered: { label: "Time Not Delivered", icon: "Clock" },
+    protection_off: { label: "Protection Off", icon: "Warning" },
+    protection_limited: { label: "Protection Limited", icon: "Warning" },
+    unreachable: { label: "Not Reachable", icon: "Warning" }
   };
   function metaFor(item) {
     if (item.type === "time_request" && (item.requestType || "approval") === "approval") {
@@ -16510,7 +16513,8 @@
     return TYPE_META[item.type] || { label: item.type, icon: "Bell" };
   }
   function typeColor(type, colors) {
-    if (type === "enforcement_off" || type === "grant_undelivered") return colors.secondary;
+    if (type === "protection_off") return colors.error;
+    if (type === "enforcement_off" || type === "grant_undelivered" || type === "protection_limited" || type === "unreachable") return colors.secondary;
     if (type === "bypass" || type === "app_uninstalled" || type === "pin_failure") return colors.error;
     if (type === "time_request" || type === "pin_use" || type === "pin_override") return colors.secondary;
     if (type === "app_installed") return colors.success;
@@ -16770,6 +16774,8 @@
       const unsubOverride = window.onBareEvent("alert:pin_override", reload);
       const unsubFailure = window.onBareEvent("alert:pin_failure", reload);
       const unsubUndelivered = window.onBareEvent("alert:grant_undelivered", reload);
+      const unsubProtection = window.onBareEvent("alert:protection", reload);
+      const unsubUnreachable = window.onBareEvent("alert:unreachable", reload);
       return () => {
         unsubBypass();
         unsubRequest();
@@ -16779,6 +16785,8 @@
         unsubOverride();
         unsubFailure();
         unsubUndelivered();
+        unsubProtection();
+        unsubUnreachable();
       };
     }, [childPublicKey]);
     function handleDismiss(item) {

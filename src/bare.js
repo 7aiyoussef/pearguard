@@ -29,6 +29,7 @@ const { describeBypassReason } = require('./bypass-reasons')
 const { RELAY_PUBLIC_KEY, RELAY_PREF_KEY, relayEnabledFromPref, relayThroughFor, relayingDht, lastDirectFailure, relayDialCount } = require('./relay')
 const { signMessage, verifyMessage } = require('./message')
 const { pendingSecrets, proofsFor, matchHello, pairingProof } = require('./pairing')
+const { protectionAlert, unreachableAlert } = require('./health-alerts')
 const { createLineDecoder } = require('./line-decoder')
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -439,6 +440,9 @@ async function init (dataDir, attempt = 0) {
   maybeAutoReclaim()
   setInterval(runDailyMaintenance, 24 * 60 * 60 * 1000)
   setInterval(maybeAutoReclaim, 60 * 60 * 1000)
+  // Family Control: tell the parent when a child phone has been unreachable
+  // for an hour (once per offline stretch).
+  setInterval(() => { checkUnreachableChildren().catch((e) => console.warn('[bare] unreachable check failed:', e.message)) }, 5 * 60 * 1000)
 
   // Child-only 60s heartbeat. Native worklet thread keeps ticking even when
   // the RN JS thread is suspended (backgrounded child). RN pushes fresh app
@@ -1009,7 +1013,13 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
       // Keep the last protection report so the dashboard can show it after a
       // restart; its measuredAt lets the UI treat an old report as unknown.
       if (msg.payload.protection && typeof msg.payload.protection.state === 'string') {
+        const prevProt = (await db.get('protection:' + childPublicKey).catch(() => null))?.value
         await db.put('protection:' + childPublicKey, { ...msg.payload.protection, receivedAt: Date.now() }).catch(() => {})
+        const pa = protectionAlert(prevProt && prevProt.state, msg.payload.protection, childPublicKey, childDisplayName, Date.now())
+        if (pa) {
+          await db.put('alert:' + childPublicKey + ':' + pa.timestamp, pa).catch(() => {})
+          send({ type: 'event', event: 'alert:protection', data: pa })
+        }
       }
       send({ type: 'event', event: 'heartbeat:received', data: { ...msg.payload, childPublicKey, childDisplayName, currentApp, currentAppIcon } })
       break
@@ -1271,6 +1281,21 @@ async function resetChildDevice () {
 
 // Pairing proofs for a hello to a peer we have not paired with yet (empty for a
 // known peer, or when this device holds no unexpired invite secret).
+async function checkUnreachableChildren () {
+  if (mode !== 'parent') return
+  const now = Date.now()
+  for await (const { value } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
+    if (!value || !value.publicKey) continue
+    const isOnline = value.noiseKey ? peers.has(value.noiseKey) : false
+    const marker = await db.get('unreachableAlerted:' + value.publicKey).catch(() => null)
+    const alert = unreachableAlert(value, isOnline, marker && marker.value, now)
+    if (!alert) continue
+    await db.put('unreachableAlerted:' + value.publicKey, value.lastSeen)
+    await db.put('alert:' + value.publicKey + ':' + alert.timestamp, alert)
+    send({ type: 'event', event: 'alert:unreachable', data: alert })
+  }
+}
+
 async function helloPairProofs (remoteKeyHex) {
   try {
     if (await db.get('peers:' + remoteKeyHex).catch(() => null)) return []
@@ -1740,6 +1765,8 @@ async function handleHello (msg, conn, remoteKeyHex) {
 const MUST_KEEP_EXACT = new Set([
   'identity', 'mode', 'profile', 'parentSettings', 'policy',
   'settings:theme', 'donationReminderDismissed', 'pinLog', 'pendingMessages',
+  // Family Control: the child's accepted revision, hash and native outcome.
+  'policyMeta',
 ])
 const MUST_KEEP_PREFIXES = [
   'peers:', 'topics:', 'policy:', 'blocked:', 'pendingParent:',
@@ -1750,6 +1777,8 @@ const MUST_KEEP_PREFIXES = [
   // Messages waiting for a parent to come back. Dropping these on a rebuild
   // would silently lose a child's time requests and alerts.
   'pendingMsg:',
+  // Family Control (parent): last reported command status and protection per child.
+  'policyStatus:', 'protection:', 'unreachableAlerted:',
 ]
 const WIPEABLE_PREFIXES = [
   'alert:', 'override:', 'usage:', 'usageReport:', 'bypass:', 'sessions:', 'dailyTotals:',

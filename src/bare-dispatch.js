@@ -550,6 +550,7 @@ function createDispatch (ctx) {
         await ctx.db.del('peers:' + childPublicKey).catch(() => {})
         if (ctx.knownPeerKeys) ctx.knownPeerKeys.delete(childPublicKey)
         await ctx.db.del('policy:' + childPublicKey).catch(() => {})
+        for (const k of ['policyStatus:', 'protection:', 'unreachableAlerted:']) await ctx.db.del(k + childPublicKey).catch(() => {})
         await deleteAppIcons(ctx.db, childPublicKey)
         const alertKeys = []
         for await (const { key } of ctx.db.createReadStream({ gt: 'alert:' + childPublicKey + ':', lt: 'alert:' + childPublicKey + ':~' })) {
