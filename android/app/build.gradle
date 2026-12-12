@@ -102,7 +102,7 @@ android {
 
     namespace 'com.pearguard'
     defaultConfig {
-        applicationId 'com.pearguard'
+        applicationId 'com.familysbai.app'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
 

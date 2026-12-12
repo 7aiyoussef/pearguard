@@ -68,3 +68,8 @@ All screens (parent, child, setup, block screen, notifications, alerts) are in A
 `UsageStatsModule.getStorageKey` keeps a random 32-byte storage key wrapped by a non-exportable AES-256-GCM key (`family_control_storage_v1`) in the Android Keystore, in the `FamilyControlKeys` preferences (excluded from backups). The shell passes it to the worklet at `init`; `src/identity-store.js` stores the identity secret sealed (libsodium secretbox). An existing plaintext record is sealed on the first start that has a key, then the append-only log is compacted so the plaintext block is gone. If a sealed record cannot be opened (Keystore key missing or wrong), the worklet stops and the UI says so; it never overwrites the identity, and Android keeps enforcing the last applied policy natively. Parent backups still export the secret in clear (by design: they must open on another phone).
 
 Evidence: `tests/identity-store.test.js`; harness `22-sealed-identity` (plaintext gone after compaction, reopens with its key, refuses without it, identity intact). On a real phone: NOT VERIFIED.
+
+## Release
+
+- App id: `com.familysbai.app` (debug builds: `com.familysbai.app.debug`). The Java namespace stays `com.pearguard`.
+- Signed releases: Actions > "Android release" > Run workflow, with the four `RELEASE_*` secrets set. The keystore is held by the owner; it is not in the repository.

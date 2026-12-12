@@ -12,7 +12,7 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#111111"
       },
-      "package": "com.pearguard",
+      "package": "com.familysbai.app",
       "intentFilters": [
         {
           "action": "VIEW",
