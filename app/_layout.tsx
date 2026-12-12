@@ -1,5 +1,6 @@
 // app/_layout.tsx
 import { useEffect } from 'react'
+import { I18nManager } from 'react-native'
 import { Stack } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import {
@@ -11,6 +12,13 @@ import {
 } from '@expo-google-fonts/nunito'
 
 SplashScreen.preventAutoHideAsync().catch(() => {})
+
+// Family Control: Arabic interface, right-to-left. Takes effect from the next
+// app start after the first launch (React Native applies it on reload).
+try {
+  I18nManager.allowRTL(true)
+  if (!I18nManager.isRTL) I18nManager.forceRTL(true)
+} catch (_e) {}
 
 export default function RootLayout () {
   const [loaded] = useFonts({

@@ -45,7 +45,7 @@ async function expandAllSections() {
 
 test('renders loading then app list', async () => {
   render(<AppsTab childPublicKey="pk1" />);
-  expect(screen.getByText(/loading apps/i)).toBeInTheDocument();
+  expect(screen.getByText(/جارٍ تحميل التطبيقات/i)).toBeInTheDocument();
   await expandAllSections();
   expect(screen.getByText('com.google.android.youtube')).toBeInTheDocument();
 });
@@ -53,14 +53,14 @@ test('renders loading then app list', async () => {
 test('renders pending app with Approve and Deny buttons', async () => {
   render(<AppsTab childPublicKey="pk1" />);
   await expandAllSections();
-  expect(screen.getByLabelText('Approve com.shady.app')).toBeInTheDocument();
-  expect(screen.getByLabelText('Deny com.shady.app')).toBeInTheDocument();
+  expect(screen.getByLabelText('سماح com.shady.app')).toBeInTheDocument();
+  expect(screen.getByLabelText('حظر com.shady.app')).toBeInTheDocument();
 });
 
 test('Approve button calls app:decide with decision approve', async () => {
   render(<AppsTab childPublicKey="pk1" />);
   await expandAllSections();
-  fireEvent.click(screen.getByLabelText('Approve com.shady.app'));
+  fireEvent.click(screen.getByLabelText('سماح com.shady.app'));
   expect(window.callBare).toHaveBeenCalledWith('app:decide', {
     childPublicKey: 'pk1',
     packageName: 'com.shady.app',
@@ -71,7 +71,7 @@ test('Approve button calls app:decide with decision approve', async () => {
 test('Deny button calls app:decide with decision deny', async () => {
   render(<AppsTab childPublicKey="pk1" />);
   await expandAllSections();
-  fireEvent.click(screen.getByLabelText('Deny com.shady.app'));
+  fireEvent.click(screen.getByLabelText('حظر com.shady.app'));
   expect(window.callBare).toHaveBeenCalledWith('app:decide', {
     childPublicKey: 'pk1',
     packageName: 'com.shady.app',
@@ -82,7 +82,7 @@ test('Deny button calls app:decide with decision deny', async () => {
 test('toggling allowed app to blocked calls policy:update', async () => {
   render(<AppsTab childPublicKey="pk1" />);
   await expandAllSections();
-  fireEvent.click(screen.getByLabelText('Toggle com.google.android.youtube'));
+  fireEvent.click(screen.getByLabelText('تبديل com.google.android.youtube'));
   await waitFor(() => {
     expect(window.callBare).toHaveBeenCalledWith(
       'policy:update',
@@ -102,6 +102,6 @@ test('shows empty message when no apps in policy', async () => {
   window.callBare.mockResolvedValue({ ...MOCK_POLICY, apps: {} });
   render(<AppsTab childPublicKey="pk1" />);
   await waitFor(() => {
-    expect(screen.getByText(/no apps found/i)).toBeInTheDocument();
+    expect(screen.getByText(/لا توجد تطبيقات بعد/i)).toBeInTheDocument();
   });
 });

@@ -24,10 +24,13 @@ const { generateKeypair, sign, verify } = require('./identity')
 // `log` is silent unless the host enables it on init (see src/log.js). warn/error
 // stay unconditional — those are the ones worth having in production.
 const { log, setLogEnabled } = require('./log')
-const { getAppIcon, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, recordPolicyAck, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite } = require('./bare-dispatch')
+const { getAppIcon, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, withPolicyLock, stripAppIcons, recordPolicyAck, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite } = require('./bare-dispatch')
 const { describeBypassReason } = require('./bypass-reasons')
-const { RELAY_PUBLIC_KEY, RELAY_PREF_KEY, relayEnabledFromPref, relayThroughFor } = require('./relay')
+const { RELAY_PUBLIC_KEY, RELAY_PREF_KEY, relayEnabledFromPref, relayThroughFor, relayingDht, lastDirectFailure, relayDialCount } = require('./relay')
 const { signMessage, verifyMessage } = require('./message')
+const { parseStorageKey, identityRecord, loadIdentity } = require('./identity-store')
+const { pendingSecrets, proofsFor, matchHello, pairingProof } = require('./pairing')
+const { protectionAlert, unreachableAlert } = require('./health-alerts')
 const { createLineDecoder } = require('./line-decoder')
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -40,6 +43,7 @@ let mode         = null   // 'parent' | 'child' | null
 let dispatch     = null   // method dispatch function
 let _initialized = false  // guard against re-running init on component remount
 let _dataDir     = null   // Absolute data dir (set in init); used by storage breakdown/reclaim
+let _storageKey  = null   // Family Control: Keystore-wrapped key that seals the identity secret
 let _rebuildBusy = null   // Promise while reclaim is running, null otherwise; gates handlers
 let _inflightHandlers = 0 // Active handleDispatch + handlePeerMessage calls; reclaim waits for 0
 let _dispatchCtx = null   // Captured ctx object so storage rebuild can swap db reference
@@ -49,6 +53,9 @@ let _dispatchCtx = null   // Captured ctx object so storage rebuild can swap db 
 // the pref on init and updated in place by pref:set, so a toggle applies to the very
 // next connect attempt without restarting the swarm.
 let _relayEnabled = true
+// False until the stored pref has been read. The dht wrapper in joinTopic relays
+// nothing before then, so an opt-out is never bypassed during startup.
+let _relayPrefLoaded = false
 
 // Peers map: hex(publicKey) → { publicKey: Buffer, displayName: string, conn: object }
 const peers = new Map()
@@ -82,6 +89,8 @@ BareKit.IPC.on('data', chunk => {
       // Electron). Absent flag => stay quiet, so a host that forgets to pass it
       // fails safe into production behaviour rather than shipping verbose logs.
       setLogEnabled(msg.debug === true)
+      _storageKey = parseStorageKey(msg.storageKey)
+      if (msg.storageKeyError) console.warn('[bare] no Keystore storage key:', msg.storageKeyError)
       init(msg.dataDir).catch(e => console.error('[bare] init error:', e.message))
     } else {
       handleDispatch(msg.method, msg.args ?? [], msg.id)
@@ -138,18 +147,24 @@ async function init (dataDir, attempt = 0) {
 
   // Load or generate identity
   const storedIdentity = await db.get('identity')
+  let compactAfterSeal = false
   if (storedIdentity) {
-    identity = {
-      publicKey: b4a.from(storedIdentity.value.publicKey, 'hex'),
-      secretKey: b4a.from(storedIdentity.value.secretKey, 'hex'),
+    const loaded = loadIdentity(storedIdentity.value, _storageKey)
+    if (loaded.error) {
+      // Sealed, but the Keystore key is missing or wrong. Never overwrite the
+      // record: Android keeps enforcing the last applied policy natively.
+      console.error('[bare] identity is sealed and cannot be opened:', loaded.error)
+      send({ type: 'event', event: 'identity:locked', data: { reason: loaded.error } })
+      throw new Error('identity locked')
+    }
+    identity = loaded.keypair
+    if (loaded.rewrite) {
+      await db.put('identity', loaded.rewrite)
+      compactAfterSeal = true
     }
   } else {
     identity = generateKeypair()
-    await db.put('identity', {
-      publicKey: b4a.toString(identity.publicKey, 'hex'),
-      secretKey: b4a.toString(identity.secretKey, 'hex'),
-      createdAt: Date.now(),
-    })
+    await db.put('identity', identityRecord(identity, _storageKey, { createdAt: Date.now() }))
   }
 
   // Load mode
@@ -171,6 +186,7 @@ async function init (dataDir, attempt = 0) {
   // dial already honours it.
   const storedRelayPref = await db.get('pref:' + RELAY_PREF_KEY).catch(() => null)
   _relayEnabled = relayEnabledFromPref(storedRelayPref ? storedRelayPref.value : undefined)
+  _relayPrefLoaded = true
 
   // Build dispatch with live context
   // `swarm` is built lazily by the first joinTopic, which runs after this object
@@ -180,7 +196,6 @@ async function init (dataDir, attempt = 0) {
     joinTopic, sendToPeer, sendToAllParents, sodium, knownPeerKeys,
     onModeChange: (m) => { mode = m },
     getMode: () => mode,
-    onLeaveDue: () => commitScheduledLeave(),
     harness: !!globalThis.__PEARGUARD_HARNESS,
     resetParentConnection: (identityKey) => {
       if (identityKey) parentPeers.delete(identityKey)
@@ -435,6 +450,9 @@ async function init (dataDir, attempt = 0) {
   maybeAutoReclaim()
   setInterval(runDailyMaintenance, 24 * 60 * 60 * 1000)
   setInterval(maybeAutoReclaim, 60 * 60 * 1000)
+  // Family Control: tell the parent when a child phone has been unreachable
+  // for an hour (once per offline stretch).
+  setInterval(() => { checkUnreachableChildren().catch((e) => console.warn('[bare] unreachable check failed:', e.message)) }, 5 * 60 * 1000)
 
   // Child-only 60s heartbeat. Native worklet thread keeps ticking even when
   // the RN JS thread is suspended (backgrounded child). RN pushes fresh app
@@ -460,6 +478,20 @@ async function init (dataDir, attempt = 0) {
     } catch (e) {
       console.warn('[bare] screen-time bonus restore failed:', e.message)
     }
+
+    // A revision accepted but never confirmed by Android (the app was killed
+    // in between): hand it to the native layer again so the parent gets a
+    // truthful Applied / Degraded / Failed instead of waiting forever.
+    try {
+      const metaRaw = await db.get('policyMeta').catch(() => null)
+      const policyRaw = await db.get('policy').catch(() => null)
+      const meta = metaRaw && metaRaw.value
+      if (meta && meta.outcome === 'received' && policyRaw && policyRaw.value && policyRaw.value.version === meta.version) {
+        send({ method: 'native:applyPolicy', args: { json: JSON.stringify(policyRaw.value), version: meta.version, hash: meta.hash } })
+      }
+    } catch (e) {
+      console.warn('[bare] policy re-apply on start failed:', e.message)
+    }
   }
 
   // Signal ready
@@ -468,6 +500,16 @@ async function init (dataDir, attempt = 0) {
     mode,
     pairedKeys: [...knownPeerKeys],
   }})
+
+  // The identity was just sealed: Hyperbee is append-only, so the old plaintext
+  // block is still in the log. Compact it away (keeping every live key).
+  if (compactAfterSeal) {
+    setTimeout(() => {
+      rebuildLocalDb({ keepAll: true })
+        .then(() => log('[bare] identity sealed; log compacted'))
+        .catch((e) => console.error('[bare] compaction after sealing failed:', e.message))
+    }, 5000)
+  }
 }
 
 // ── P2P / Hyperswarm ──────────────────────────────────────────────────────────
@@ -493,6 +535,12 @@ async function joinTopic (topicInput) {
         relayKey: RELAY_PUBLIC_KEY,
       }),
     })
+    // Hyperswarm alone only relays a peer after three punch error codes, and keeps
+    // dialling direct after every other failure (see relayingDht in src/relay.js).
+    // Wrapping the dht makes any failed direct dial switch that peer to the relay.
+    // The server Hyperswarm already created on the real dht is unaffected, which is
+    // fine: only outbound dials pick a relay.
+    swarm.dht = relayingDht(swarm.dht, { useRelay: () => _relayPrefLoaded && _relayEnabled })
     swarm.on('connection', onPeerConnection)
   }
   const topicBuf = typeof topicInput === 'string'
@@ -525,6 +573,11 @@ function relayStatus () {
     relaying: stats
       ? { attempts: stats.attempts || 0, successes: stats.successes || 0, aborts: stats.aborts || 0 }
       : null,
+    // Dials this device sent through the relay. The `relaying` counters above only
+    // climb on the side that accepted, so the dialling device reads 0 there.
+    relayDials: relayDialCount(),
+    // The newest direct dial that failed before opening, as { code, at }, or null.
+    lastDirectFailure: lastDirectFailure(),
   }
 }
 
@@ -645,9 +698,10 @@ async function onPeerConnection (conn, info) {
         : profile.avatar.mime ? 'mime:' + profile.avatar.mime + ';' + (profile.avatar.base64 || profile.avatar.thumb64 || '')
         : profile.avatar.thumb64 || null)
       : null
+    const pairProofs = await helloPairProofs(remoteKeyHex)
     const hello = signMessage({
       type: 'hello',
-      payload: { publicKey: myIdentityHex, displayName, avatarThumb, mode: 'child' },
+      payload: { publicKey: myIdentityHex, displayName, avatarThumb, mode: 'child', ...(pairProofs.length && { pairProofs }) },
     }, identity)
     // Mark the conn too: handleHello's reply block keys on conn._sentHello, and
     // without this the child answered the parent's hello with a second hello,
@@ -739,107 +793,56 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
 
   // Dispatch verified peer message by type
   switch (msg.type) {
-    case 'leave:scheduled':
-      // The child started its own countdown. Only a child says this, and only
-      // about itself.
-      if (mode === 'parent') {
-        const effectiveAt = msg.payload && msg.payload.effectiveAt
-        if (typeof effectiveAt === 'number') {
-          await db.put('leavePending:' + msg.from, { effectiveAt, requestedAt: msg.payload.requestedAt || Date.now(), at: Date.now() })
-          const peerRec = await db.get('peers:' + msg.from).catch(() => null)
-          const childDisplayName = peerRec?.value?.displayName || 'Your child'
-          const nowMs = Date.now()
-          await db.put('alert:' + msg.from + ':' + nowMs, {
-            id: 'leave_scheduled:' + nowMs,
-            type: 'leave_scheduled',
-            timestamp: nowMs,
-            appDisplayName: childDisplayName + ' asked to remove supervision',
-            childPublicKey: msg.from,
-            childDisplayName,
-            effectiveAt,
-          })
-          send({ type: 'event', event: 'child:leaveScheduled', data: { childPublicKey: msg.from, childDisplayName, effectiveAt } })
-        }
-      }
-      break
-
-    case 'leave:cancelled':
-      if (mode === 'parent') {
-        await db.del('leavePending:' + msg.from).catch(() => {})
-        send({ type: 'event', event: 'child:leaveCancelled', data: { childPublicKey: msg.from } })
-      }
-      break
-
-    case 'leave:cancel':
-      // A parent called off the leave this device scheduled.
-      if (mode === 'child') {
-        await db.del('leaveScheduled').catch(() => {})
-        log('[bare] a parent cancelled the scheduled leave')
-        send({ type: 'event', event: 'leave:cancelled', data: { by: 'parent' } })
-      }
-      break
-
-    case 'leave:committed':
-      // The child freed itself. Drop our records for it, but do NOT write a
-      // blocked: entry the way child:unpair does: this was not a removal, and
-      // the family may well want to pair again. The child rotates its identity
-      // anyway, so it comes back as a new peer.
-      if (mode === 'parent') {
-        const peerRec = await db.get('peers:' + msg.from).catch(() => null)
-        const childDisplayName = peerRec?.value?.displayName || 'Your child'
-        const nowMs = Date.now()
-        await db.del('peers:' + msg.from).catch(() => {})
-        await db.del('policy:' + msg.from).catch(() => {})
-        await deleteAppIcons(db, msg.from).catch(() => {})
-        await db.del('policyAck:' + msg.from).catch(() => {})
-        await db.del('leavePending:' + msg.from).catch(() => {})
-        knownPeerKeys.delete(msg.from)
-        await db.put('alert:' + msg.from + ':' + nowMs, {
-          id: 'leave_committed:' + nowMs,
-          type: 'leave_committed',
-          timestamp: nowMs,
-          appDisplayName: childDisplayName + ' removed supervision',
-          childPublicKey: msg.from,
-          childDisplayName,
-        })
-        send({ type: 'event', event: 'child:left', data: { childPublicKey: msg.from, childDisplayName } })
-      }
-      break
-
     case 'policy:ack':
       if (mode === 'parent') {
-        const acked = msg.payload && msg.payload.version
-        if (await recordPolicyAck(db, msg.from, acked, Date.now())) {
-          log('[bare] child', msg.from.slice(0, 8), 'confirmed policy v' + acked)
-          send({ type: 'event', event: 'policy:acked', data: { childPublicKey: msg.from, version: acked } })
+        const ack = msg.payload || {}
+        // Record the latest reported lifecycle state for this revision. Only a
+        // newer revision, or a later stage of the same one, replaces it.
+        const STAGE = { received: 1, rejected: 2, failed: 2, degraded: 2, applied: 2 }
+        const status = STAGE[ack.status] ? ack.status : 'received'
+        if (Number.isInteger(ack.version)) {
+          const prev = (await db.get('policyStatus:' + msg.from).catch(() => null))?.value
+          if (!prev || ack.version > prev.version || (ack.version === prev.version && STAGE[status] >= STAGE[prev.status])) {
+            const rec = { version: ack.version, hash: ack.hash || null, status, reason: ack.reason || null, at: Date.now() }
+            await db.put('policyStatus:' + msg.from, rec)
+            send({ type: 'event', event: 'policy:status', data: { childPublicKey: msg.from, ...rec } })
+          }
+        }
+        if (ack.status === 'rejected') {
+          console.warn('[bare] child', msg.from.slice(0, 8), 'rejected policy v' + ack.version + ':', ack.reason)
+          send({ type: 'event', event: 'policy:rejected', data: { childPublicKey: msg.from, version: ack.version, reason: ack.reason } })
+          // Behind the child (e.g. restored from an old backup): re-issue our
+          // intended policy above the child's revision. Terminates because we
+          // only bump while our revision is not ahead.
+          if ((ack.reason === 'stale_revision' || ack.reason === 'revision_conflict') && Number.isInteger(ack.currentVersion)) {
+            await withPolicyLock(msg.from, async () => {
+              const raw = await db.get('policy:' + msg.from).catch(() => null)
+              if (!raw || !raw.value || raw.value.version > ack.currentVersion) return
+              const reissued = { ...raw.value, version: ack.currentVersion + 1 }
+              await db.put('policy:' + msg.from, reissued)
+              sendToPeer(remoteKeyHex, { type: 'policy:update', payload: reissued })
+              send({ type: 'event', event: 'policy:updated', data: reissued })
+              log('[bare] re-issued policy for child', msg.from.slice(0, 8), 'as v' + reissued.version)
+            })
+          }
+        } else if (status !== 'applied' && status !== 'degraded') {
+          // Received or failed: not adopted by Android, so not acknowledged as enforced.
+          if (status === 'failed') {
+            console.warn('[bare] child', msg.from.slice(0, 8), 'failed to apply policy v' + ack.version + ':', ack.reason)
+            send({ type: 'event', event: 'policy:failed', data: { childPublicKey: msg.from, version: ack.version, reason: ack.reason } })
+          }
+        } else if (await recordPolicyAck(db, msg.from, ack.version, Date.now())) {
+          log('[bare] child', msg.from.slice(0, 8), 'confirmed policy v' + ack.version)
+          send({ type: 'event', event: 'policy:acked', data: { childPublicKey: msg.from, version: ack.version, hash: ack.hash || null } })
         }
       }
       break
 
     case 'policy:update':
       if (mode === 'parent') {
-        // Parent receiving a relayed policy from the child — store under parent-mode key
-        const cpk = msg.payload?.childPublicKey
-        if (cpk) {
-          // A child pushing its current policy at hello is also telling us what
-          // it is enforcing, which is the only confirmation an older child ever
-          // sends. Record it whether or not we take the policy itself.
-          if (await recordPolicyAck(db, cpk, msg.payload.version, Date.now())) {
-            send({ type: 'event', event: 'policy:acked', data: { childPublicKey: cpk, version: msg.payload.version } })
-          }
-          await withPolicyLock(cpk, async () => {
-            const localRaw = await db.get('policy:' + cpk).catch(() => null)
-            if (!shouldAcceptRelayedPolicy(localRaw && localRaw.value, msg.payload)) {
-              log('[bare] parent ignored relayed policy for child', cpk.slice(0, 8), 'v' + msg.payload.version, 'not newer than local v' + (localRaw && localRaw.value ? localRaw.value.version : 'none'))
-              return
-            }
-            // The relayed policy carries no icons; this parent's own stay in its
-            // icon: keys, so nothing needs merging back in.
-            await db.put('policy:' + cpk, msg.payload)
-            send({ type: 'event', event: 'policy:updated', data: msg.payload })
-            log('[bare] parent stored relayed policy for child', cpk.slice(0, 8), 'v' + msg.payload.version)
-          })
-        }
+        // Single-parent v1: the parent is the only author of a child's policy.
+        // A policy pushed by a child is ignored; acks arrive as policy:ack.
+        log('[bare] parent ignored policy:update from child', msg.from.slice(0, 8))
       } else {
         // msg.from is the parent's identity key, and the swarm keyPair is the
         // identity, so it doubles as the noise key sendToPeer wants.
@@ -1026,6 +1029,17 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
         const pkg = msg.payload.currentAppPackage
         currentAppIcon = await getAppIcon(db, childPublicKey, pkg)
         currentApp = resolveAppName(pkg, policyApps[pkg]?.appName, currentApp)
+      }
+      // Keep the last protection report so the dashboard can show it after a
+      // restart; its measuredAt lets the UI treat an old report as unknown.
+      if (msg.payload.protection && typeof msg.payload.protection.state === 'string') {
+        const prevProt = (await db.get('protection:' + childPublicKey).catch(() => null))?.value
+        await db.put('protection:' + childPublicKey, { ...msg.payload.protection, receivedAt: Date.now() }).catch(() => {})
+        const pa = protectionAlert(prevProt && prevProt.state, msg.payload.protection, childPublicKey, childDisplayName, Date.now())
+        if (pa) {
+          await db.put('alert:' + childPublicKey + ':' + pa.timestamp, pa).catch(() => {})
+          send({ type: 'event', event: 'alert:protection', data: pa })
+        }
       }
       send({ type: 'event', event: 'heartbeat:received', data: { ...msg.payload, childPublicKey, childDisplayName, currentApp, currentAppIcon } })
       break
@@ -1271,10 +1285,7 @@ async function resetChildDevice () {
   const newKeypair = generateKeypair()
   identity.publicKey = newKeypair.publicKey
   identity.secretKey = newKeypair.secretKey
-  await db.put('identity', {
-    publicKey:  b4a.toString(identity.publicKey, 'hex'),
-    secretKey:  b4a.toString(identity.secretKey, 'hex'),
-  })
+  await db.put('identity', identityRecord(identity, _storageKey))
   // Destroy swarm - no parents to reconnect to
   if (swarm) {
     try { await swarm.destroy() } catch (_e) {}
@@ -1285,19 +1296,30 @@ async function resetChildDevice () {
   send({ type: 'event', event: 'child:reset', data: {} })
 }
 
-/**
- * The countdown on a child-scheduled leave has run out. Tell whichever parents
- * are listening BEFORE wiping, since afterwards there is nothing left to tell
- * them with, then free the device.
- */
-async function commitScheduledLeave () {
-  log('[bare] scheduled leave is due; freeing this device')
-  try {
-    await sendToAllParents({ type: 'leave:committed', payload: { at: Date.now() } })
-  } catch (e) {
-    console.warn('[bare] could not tell parents about the leave:', e.message)
+// Pairing proofs for a hello to a peer we have not paired with yet (empty for a
+// known peer, or when this device holds no unexpired invite secret).
+async function checkUnreachableChildren () {
+  if (mode !== 'parent') return
+  const now = Date.now()
+  for await (const { value } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
+    if (!value || !value.publicKey) continue
+    const isOnline = value.noiseKey ? peers.has(value.noiseKey) : false
+    const marker = await db.get('unreachableAlerted:' + value.publicKey).catch(() => null)
+    const alert = unreachableAlert(value, isOnline, marker && marker.value, now)
+    if (!alert) continue
+    await db.put('unreachableAlerted:' + value.publicKey, value.lastSeen)
+    await db.put('alert:' + value.publicKey + ':' + alert.timestamp, alert)
+    send({ type: 'event', event: 'alert:unreachable', data: alert })
   }
-  await resetChildDevice()
+}
+
+async function helloPairProofs (remoteKeyHex) {
+  try {
+    if (await db.get('peers:' + remoteKeyHex).catch(() => null)) return []
+    return proofsFor(await pendingSecrets(db, Date.now()), b4a.toString(identity.publicKey, 'hex'), remoteKeyHex)
+  } catch (_e) {
+    return []
+  }
 }
 
 async function handleHello (msg, conn, remoteKeyHex) {
@@ -1358,6 +1380,32 @@ async function handleHello (msg, conn, remoteKeyHex) {
   // Store peer identity — preserve original pairedAt, update lastSeen
   const existingRecord = await db.get('peers:' + peerIdentityKeyHex).catch(() => null)
 
+  // Parent-approved pairing (src/pairing.js): an identity we have never paired
+  // with is trusted only if its hello proves the single-use secret from an
+  // unexpired invite on this device, and only in the opposite role.
+  let pairMatch = null
+  if (!existingRecord) {
+    const myIdentityHex = b4a.toString(identity.publicKey, 'hex')
+    const wantRole = mode === 'parent' ? 'child' : 'parent'
+    // One parent per child: a child that already has a parent pairs with no other.
+    let childHasParent = false
+    if (mode === 'child') {
+      for await (const { value } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
+        if (value && value.publicKey && value.publicKey !== peerIdentityKeyHex) { childHasParent = true; break }
+      }
+    }
+    if (!childHasParent && peerIdentityKeyHex === remoteKeyHex && msg.payload.mode === wantRole) {
+      pairMatch = matchHello(await pendingSecrets(db, Date.now()), msg.payload.pairProofs, peerIdentityKeyHex, myIdentityHex)
+    }
+    if (!pairMatch) {
+      console.warn('[bare] rejected hello from unpaired peer (no valid pairing proof):', peerIdentityKeyHex.slice(0, 8))
+      send({ type: 'event', event: 'pairing:rejected', data: { remoteKey: peerIdentityKeyHex } })
+      setTimeout(() => { try { conn.destroy() } catch (_e) {} }, 300)
+      return
+    }
+    conn._pairSecret = pairMatch.secret
+  }
+
   // If this is a new identity key (never seen before), clean up any stale Hyperbee
   // entry that previously claimed this noise key. This handles the case where a child
   // reinstalls / clears data and re-pairs with a fresh identity: the old peers:* entry
@@ -1377,7 +1425,8 @@ async function handleHello (msg, conn, remoteKeyHex) {
   // can deliver a connection with empty info.topics[] (dedup / reconnect paths),
   // leaving inMemoryPeer.topicHex null; without a fallback the parent's peer record
   // gets written without swarmTopic and the topic is lost after app restart (#147).
-  let resolvedTopic = inMemoryPeer && inMemoryPeer.topicHex
+  let resolvedTopic = (pairMatch && pairMatch.topicHex) ? pairMatch.topicHex
+    : inMemoryPeer && inMemoryPeer.topicHex
     ? inMemoryPeer.topicHex
     : (existingRecord && existingRecord.value && existingRecord.value.swarmTopic)
       || null
@@ -1440,6 +1489,8 @@ async function handleHello (msg, conn, remoteKeyHex) {
   }
   await db.put('peers:' + peerIdentityKeyHex, peerRecord)
   knownPeerKeys.add(peerIdentityKeyHex)
+  // The invite secret is single-use.
+  if (pairMatch) await db.del(pairMatch.key).catch(() => {})
 
   // Re-check blocked status after writing — a concurrent child:unpair could have written
   // blocked: after our initial check above but before we stored the peer. If so, undo
@@ -1496,9 +1547,14 @@ async function handleHello (msg, conn, remoteKeyHex) {
         : myProfile.avatar.mime ? 'mime:' + myProfile.avatar.mime + ';' + (myProfile.avatar.base64 || myProfile.avatar.thumb64 || '')
         : myProfile.avatar.thumb64 || null)
       : null
+    // First pairing: prove the same invite secret back. It was consumed above,
+    // so use the copy stashed on this connection when the peer's proof matched.
+    const pairProofs = conn._pairSecret
+      ? [pairingProof(conn._pairSecret, myIdentityHex, remoteKeyHex)]
+      : await helloPairProofs(remoteKeyHex)
     const hello = signMessage({
       type: 'hello',
-      payload: { publicKey: myIdentityHex, displayName: myDisplayName, avatarThumb: myAvatarThumb, mode },
+      payload: { publicKey: myIdentityHex, displayName: myDisplayName, avatarThumb: myAvatarThumb, mode, ...(pairProofs.length && { pairProofs }) },
     }, identity)
     conn.write(Buffer.from(JSON.stringify(hello) + '\n'))
   }
@@ -1601,20 +1657,16 @@ async function handleHello (msg, conn, remoteKeyHex) {
     })
     await flushPendingMessages(conn)
 
-    // Push the child's current policy back up to this parent so a co-parent
-    // that was offline during another parent's edits is brought current on
-    // reconnect. Without this, sendToAllParents drops the relay (the absent
-    // parent isn't in parentPeers at edit time) and the parent's local
-    // policy:{childPK} stays stale (#multi-parent-sync).
+    // Tell the parent which revision this device holds, so a parent that missed
+    // the original ack still learns it on reconnect.
     try {
-      const currentPolicy = await db.get('policy').catch(() => null)
-      if (currentPolicy && currentPolicy.value) {
-        const signed = signMessage({ type: 'policy:update', payload: stripAppIcons(currentPolicy.value) }, identity)
+      const meta = await db.get('policyMeta').catch(() => null)
+      if (meta && meta.value && typeof meta.value.version === 'number') {
+        const signed = signMessage({ type: 'policy:ack', payload: { version: meta.value.version, hash: meta.value.hash, status: meta.value.outcome || 'received', reason: meta.value.reason || null, at: Date.now() } }, identity)
         conn.write(Buffer.from(JSON.stringify(signed) + '\n'))
-        log('[bare] pushed current policy to reconnecting parent', peerIdentityKeyHex.slice(0, 8), 'v' + currentPolicy.value.version)
       }
     } catch (e) {
-      console.warn('[bare] could not push current policy to parent:', e.message)
+      console.warn('[bare] could not report current policy revision to parent:', e.message)
     }
 
     // Re-send any pending time requests from the child's own Hyperbee.
@@ -1730,6 +1782,8 @@ async function handleHello (msg, conn, remoteKeyHex) {
 const MUST_KEEP_EXACT = new Set([
   'identity', 'mode', 'profile', 'parentSettings', 'policy',
   'settings:theme', 'donationReminderDismissed', 'pinLog', 'pendingMessages',
+  // Family Control: the child's accepted revision, hash and native outcome.
+  'policyMeta',
 ])
 const MUST_KEEP_PREFIXES = [
   'peers:', 'topics:', 'policy:', 'blocked:', 'pendingParent:',
@@ -1740,6 +1794,8 @@ const MUST_KEEP_PREFIXES = [
   // Messages waiting for a parent to come back. Dropping these on a rebuild
   // would silently lose a child's time requests and alerts.
   'pendingMsg:',
+  // Family Control (parent): last reported command status and protection per child.
+  'policyStatus:', 'protection:', 'unreachableAlerted:',
 ]
 const WIPEABLE_PREFIXES = [
   'alert:', 'override:', 'usage:', 'usageReport:', 'bypass:', 'sessions:', 'dailyTotals:',

@@ -20,11 +20,11 @@ const AVAILABLE_WARNING_OPTIONS = [1, 2, 3, 5, 10, 15, 20, 30];
 const SAVE_DEBOUNCE_MS = 600;
 
 function formatMinutes(min) {
-  if (min < 60) return min + ' min';
+  if (min < 60) return min + ' دقيقة';
   const h = Math.floor(min / 60);
   const m = min % 60;
-  if (m === 0) return h + (h === 1 ? ' hour' : ' hours');
-  return h + 'h ' + m + 'm';
+  if (m === 0) return h === 1 ? 'ساعة' : h === 2 ? 'ساعتان' : h + ' ساعات';
+  return h + ' س ' + m + ' د';
 }
 
 const CATEGORY_LABELS = {
@@ -43,91 +43,6 @@ function Bar({ pct, color, bg }) {
   );
 }
 
-function StorageModal({ modal, onClose, breakdown, analyze, result, colors, typography, spacing, radius, formatBytes }) {
-  if (!modal) return null;
-
-  const title = modal === 'breakdown' ? 'Storage Breakdown'
-    : modal === 'analyze' ? 'Reclaimable Analysis'
-    : 'Reclaim Complete';
-
-  return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: `${spacing.lg}px` }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ backgroundColor: colors.surface.card, borderRadius: `${radius.lg}px`, padding: `${spacing.lg}px`, maxWidth: 480, width: '100%', maxHeight: '80vh', overflowY: 'auto', border: `1px solid ${colors.border}` }}>
-        <h3 style={{ ...typography.subheading, color: colors.text.primary, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>{title}</h3>
-
-        {modal === 'breakdown' && breakdown && (
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: `${spacing.md}px` }}>
-              <span style={{ fontSize: 13, color: colors.text.secondary }}>On disk</span>
-              <span style={{ fontSize: 15, fontWeight: 600, color: colors.text.primary }}>{formatBytes(breakdown.total)}</span>
-            </div>
-            {Object.entries(breakdown.cats).filter(([, v]) => v.count > 0).sort((a, b) => b[1].size - a[1].size).map(([cat, v]) => {
-              const pct = breakdown.total > 0 ? (100 * v.size / breakdown.total) : 0;
-              return (
-                <div key={cat} style={{ marginBottom: `${spacing.sm}px` }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: colors.text.secondary }}>
-                    <span>{CATEGORY_LABELS[cat] || cat} <span style={{ color: colors.text.muted }}>({v.count})</span></span>
-                    <span>{formatBytes(v.size)} ({pct.toFixed(0)}%)</span>
-                  </div>
-                  <Bar pct={pct} color={colors.primary} bg={colors.border} />
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {modal === 'analyze' && analyze && (
-          <div>
-            <div style={{ padding: `${spacing.md}px`, backgroundColor: colors.surface.base, borderRadius: `${radius.md}px`, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>
-              <div style={{ fontSize: 11, color: colors.text.muted, textTransform: 'uppercase', letterSpacing: 0.5 }}>Reclaimable</div>
-              <div style={{ fontSize: 24, fontWeight: 700, color: analyze.pct > 20 ? colors.error : colors.text.primary, marginTop: 4 }}>
-                ~{formatBytes(analyze.reclaimableBytes)} <span style={{ fontSize: 14, color: colors.text.muted }}>({analyze.pct}%)</span>
-              </div>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: `${spacing.sm}px`, marginBottom: `${spacing.md}px`, fontSize: 12, textAlign: 'center' }}>
-              <div><div style={{ color: colors.success, fontSize: 18, fontWeight: 600 }}>{analyze.groups.keep || 0}</div><div style={{ color: colors.text.muted }}>keep</div></div>
-              <div><div style={{ color: colors.error, fontSize: 18, fontWeight: 600 }}>{analyze.groups.wipe || 0}</div><div style={{ color: colors.text.muted }}>wipe</div></div>
-              <div><div style={{ color: colors.text.primary, fontSize: 18, fontWeight: 600 }}>{analyze.groups.request || 0}</div><div style={{ color: colors.text.muted }}>requests</div></div>
-            </div>
-            <div style={{ fontSize: 12, color: colors.text.muted, marginBottom: `${spacing.sm}px` }}>By prefix (live data)</div>
-            {Object.entries(analyze.byPrefix).sort((a, b) => b[1].bytes - a[1].bytes).map(([prefix, v]) => {
-              const totalLive = analyze.estLiveBytes || 1;
-              const pct = (100 * v.bytes / totalLive);
-              const barColor = v.cls === 'wipe' ? colors.error : v.cls === 'keep' ? colors.success : colors.text.muted;
-              return (
-                <div key={prefix} style={{ marginBottom: `${spacing.sm}px` }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: colors.text.secondary }}>
-                    <span style={{ fontFamily: 'monospace' }}>{prefix} <span style={{ color: colors.text.muted }}>({v.count})</span></span>
-                    <span>{formatBytes(v.bytes)}</span>
-                  </div>
-                  <Bar pct={pct} color={barColor} bg={colors.border} />
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {modal === 'result' && result && (
-          <div>
-            <div style={{ padding: `${spacing.md}px`, backgroundColor: colors.surface.base, borderRadius: `${radius.md}px`, textAlign: 'center', marginBottom: `${spacing.md}px` }}>
-              <div style={{ fontSize: 11, color: colors.text.muted, textTransform: 'uppercase', letterSpacing: 0.5 }}>Freed</div>
-              <div style={{ fontSize: 28, fontWeight: 700, color: colors.success, marginTop: 4 }}>{formatBytes(result.freed)}</div>
-              <div style={{ fontSize: 13, color: colors.text.muted, marginTop: 4 }}>{formatBytes(result.before)} to {formatBytes(result.after)}</div>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: `${spacing.sm}px`, fontSize: 13, color: colors.text.secondary, textAlign: 'center' }}>
-              <div><div style={{ color: colors.success, fontSize: 18, fontWeight: 600 }}>{result.kept}</div><div>keys kept</div></div>
-              <div><div style={{ color: colors.error, fontSize: 18, fontWeight: 600 }}>{result.dropped}</div><div>keys dropped</div></div>
-            </div>
-          </div>
-        )}
-
-        <div style={{ marginTop: `${spacing.lg}px`, display: 'flex', justifyContent: 'center' }}>
-          <button onClick={onClose} style={{ padding: `${spacing.sm}px ${spacing.xl}px`, borderRadius: `${radius.md}px`, border: `1px solid ${colors.border}`, background: 'transparent', color: colors.text.primary, fontSize: 14, cursor: 'pointer', minWidth: 140 }}>Close</button>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function ChipSelect({ options, selected, onChange, formatter, colors, spacing, radius }) {
   return (
@@ -260,7 +175,7 @@ export default function Settings() {
 
   // Connection / relay state. `relayStatus` is null until the worklet answers, and
   // stays null on a worklet that has no relay at all.
-  const [relayEnabled, setRelayEnabled] = useState(true);
+  const [relayEnabled, setRelayEnabled] = useState(false);
   const [relayStatus, setRelayStatus] = useState(null);
 
   useEffect(() => {
@@ -295,7 +210,7 @@ export default function Settings() {
       .then((s) => {
         if (!s) return;
         setRelayStatus(s);
-        setRelayEnabled(s.enabled !== false);
+        setRelayEnabled(s.enabled === true);
       })
       .catch(() => {});
   }, []);
@@ -391,7 +306,7 @@ export default function Settings() {
       return;
     }
     if (newPin !== confirmPin) {
-      setPinStatus('PINs do not match.');
+      setPinStatus('الرمزان غير متطابقين.');
       return;
     }
     setPinStatus(null);
@@ -403,7 +318,7 @@ export default function Settings() {
         setCurrentPin(newPin);
       })
       .catch((err) => {
-        setPinStatus(err.message || 'Failed to set PIN. Please try again.');
+        setPinStatus(err.message || 'تعذّر حفظ الرمز. حاول مرة أخرى.');
       });
   }
 
@@ -423,14 +338,14 @@ export default function Settings() {
       saveTimer.current = null;
       try {
         await window.callBare('settings:save', { settings: currentSettings.current });
-        setSettingsStatus({ section, kind: 'saved', message: 'Saved and synced to your children.' });
+        setSettingsStatus({ section, kind: 'saved', message: 'تم الحفظ والإرسال إلى أطفالك.' });
         if (statusTimer.current) clearTimeout(statusTimer.current);
         statusTimer.current = setTimeout(
           () => setSettingsStatus((s) => (s && s.kind === 'saved' ? null : s)),
           2500,
         );
       } catch {
-        setSettingsStatus({ section, kind: 'error', message: 'Could not save. Your children still have the previous setting.' });
+        setSettingsStatus({ section, kind: 'error', message: 'تعذّر الحفظ. ما زال أطفالك على الإعداد السابق.' });
       }
     }, SAVE_DEBOUNCE_MS);
   }
@@ -440,7 +355,7 @@ export default function Settings() {
   // child with no options to pick from on the block overlay.
   function handleTimeOptionsChange(v) {
     if (v.length === 0) {
-      setSettingsStatus({ section: 'time', kind: 'error', message: 'Keep at least one option selected.' });
+      setSettingsStatus({ section: 'time', kind: 'error', message: 'أبقِ خيارًا واحدًا على الأقل.' });
       return;
     }
     setTimeRequestMinutes(v);
@@ -449,7 +364,7 @@ export default function Settings() {
 
   function handleWarningChange(v) {
     if (v.length === 0) {
-      setSettingsStatus({ section: 'warning', kind: 'error', message: 'Keep at least one option selected.' });
+      setSettingsStatus({ section: 'warning', kind: 'error', message: 'أبقِ خيارًا واحدًا على الأقل.' });
       return;
     }
     setWarningMinutes(v);
@@ -467,7 +382,7 @@ export default function Settings() {
     } catch {
       currentSettings.current = { ...currentSettings.current, autoApproveNewApps: previous };
       setAutoApproveNewApps(previous);
-      setAutoApproveStatus('Failed to save. Try again.');
+      setAutoApproveStatus('تعذّر الحفظ. حاول مرة أخرى.');
     }
   }
 
@@ -539,10 +454,10 @@ export default function Settings() {
 
   return (
     <div style={{ padding: `${spacing.base}px`, overflowY: 'auto', flex: 1 }}>
-      <h2 style={{ ...typography.heading, color: colors.text.primary, marginBottom: `${spacing.lg}px`, textAlign: 'center' }}>Settings</h2>
+      <h2 style={{ ...typography.heading, color: colors.text.primary, marginBottom: `${spacing.lg}px`, textAlign: 'center' }}>الإعدادات</h2>
 
       {/* ── Your profile ───────────────────────────────────────────────────── */}
-      <SettingsGroup title="Your profile" colors={colors} spacing={spacing}>
+      <SettingsGroup title="ملفك" colors={colors} spacing={spacing}>
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: `${spacing.lg}px` }}>
           <Avatar avatar={avatar} name={savedName} size={80} onClick={() => setShowPicker(true)} />
@@ -552,7 +467,7 @@ export default function Settings() {
               disabled={photoLoading}
               style={{ fontSize: '12px', padding: '5px 14px', borderRadius: `${radius.md}px`, border: `1px solid ${colors.border}`, background: 'transparent', color: colors.text.primary, cursor: photoLoading ? 'wait' : 'pointer', display: 'flex', alignItems: 'center', gap: '5px', opacity: photoLoading ? 0.5 : 1 }}
             >
-              <Icon name="ImageSquare" size={14} color={colors.text.primary} /> Photo
+              <Icon name="ImageSquare" size={14} color={colors.text.primary} /> صورة
             </button>
             {avatar && avatar.type === 'custom' && (
               <button
@@ -560,7 +475,7 @@ export default function Settings() {
                 disabled={photoLoading}
                 style={{ fontSize: '12px', padding: '5px 14px', borderRadius: `${radius.md}px`, border: '1px solid #D45F7A', background: 'transparent', color: '#D45F7A', cursor: photoLoading ? 'wait' : 'pointer', opacity: photoLoading ? 0.5 : 1 }}
               >
-                Remove
+                حذف
               </button>
             )}
           </div>
@@ -577,29 +492,29 @@ export default function Settings() {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.xs}px`, fontSize: '14px', color: colors.text.secondary }}>
-            Parent Name
+            اسم الوالد
             <input
               type="text"
               value={name}
               onChange={(e) => { setName(e.target.value); setNameStatus(null); }}
               onBlur={handleNameSave}
-              placeholder="e.g. Mom"
+              placeholder="مثال: أمي"
               style={inputStyle}
             />
           </label>
-          {savingName && <p style={{ color: colors.text.muted, fontSize: '13px', margin: 0 }}>Saving...</p>}
-          {!savingName && nameStatus === 'success' && <p style={{ color: colors.success, fontSize: '13px', margin: 0 }}>Saved.</p>}
-          {nameStatus === 'error' && <p style={{ color: colors.error, fontSize: '13px', margin: 0 }}>Failed to save name.</p>}
+          {savingName && <p style={{ color: colors.text.muted, fontSize: '13px', margin: 0 }}>جارٍ الحفظ...</p>}
+          {!savingName && nameStatus === 'success' && <p style={{ color: colors.success, fontSize: '13px', margin: 0 }}>تم الحفظ.</p>}
+          {nameStatus === 'error' && <p style={{ color: colors.error, fontSize: '13px', margin: 0 }}>تعذّر حفظ الاسم.</p>}
         </div>
       </SettingsGroup>
 
       {/* ── What your children experience ──────────────────────────────────── */}
-      <SettingsGroup title="What your children see" colors={colors} spacing={spacing}>
+      <SettingsGroup title="ما يراه أطفالك" colors={colors} spacing={spacing}>
 
       {settingsLoaded && (
-        <Collapsible title="Time Request Options" icon="Clock" open={timeOptsOpen} onToggle={() => setTimeOptsOpen(o => !o)} maxHeight="260px" {...collapsibleProps}>
+        <Collapsible title="مدد طلب الوقت" icon="Clock" open={timeOptsOpen} onToggle={() => setTimeOptsOpen(o => !o)} maxHeight="260px" {...collapsibleProps}>
           <p style={{ fontSize: '12px', color: colors.text.muted, marginBottom: `${spacing.md}px`, marginTop: 0 }}>
-            Choose which duration options the child sees when requesting more time from the block overlay.
+            اختر المدد التي يراها الطفل عندما يطلب وقتًا إضافيًا من شاشة الحظر.
           </p>
           <ChipSelect
             options={AVAILABLE_TIME_OPTIONS}
@@ -615,15 +530,15 @@ export default function Settings() {
       )}
 
       {settingsLoaded && (
-        <Collapsible title="Warning Notifications" icon="Bell" open={warningOpen} onToggle={() => setWarningOpen(o => !o)} maxHeight="260px" {...collapsibleProps}>
+        <Collapsible title="إشعارات التنبيه" icon="Bell" open={warningOpen} onToggle={() => setWarningOpen(o => !o)} maxHeight="260px" {...collapsibleProps}>
           <p style={{ fontSize: '12px', color: colors.text.muted, marginBottom: `${spacing.md}px`, marginTop: 0 }}>
-            The child will be notified this many minutes before a schedule block starts or a daily time limit runs out.
+            يُنبَّه الطفل قبل انتهاء حدّه اليومي بهذا العدد من الدقائق.
           </p>
           <ChipSelect
             options={AVAILABLE_WARNING_OPTIONS}
             selected={warningMinutes}
             onChange={handleWarningChange}
-            formatter={(v) => v + ' min'}
+            formatter={(v) => v + ' دقيقة'}
             colors={colors}
             spacing={spacing}
             radius={radius}
@@ -634,15 +549,15 @@ export default function Settings() {
 
       {/* New App Installs */}
       {settingsLoaded && (
-        <Collapsible title="New App Installs" icon="DownloadSimple" open={newAppsOpen} onToggle={() => setNewAppsOpen(o => !o)} maxHeight="220px" {...collapsibleProps}>
+        <Collapsible title="التطبيقات الجديدة" icon="DownloadSimple" open={newAppsOpen} onToggle={() => setNewAppsOpen(o => !o)} maxHeight="220px" {...collapsibleProps}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: `${spacing.md}px` }}>
-            <span style={{ ...typography.body, color: colors.text.primary }}>Allow new apps automatically</span>
-            <Toggle checked={autoApproveNewApps} onChange={handleAutoApproveToggle} ariaLabel="Allow new apps automatically" />
+            <span style={{ ...typography.body, color: colors.text.primary }}>السماح بالتطبيقات الجديدة تلقائيًا</span>
+            <Toggle checked={autoApproveNewApps} onChange={handleAutoApproveToggle} ariaLabel="السماح بالتطبيقات الجديدة تلقائيًا" />
           </div>
           <p style={{ fontSize: '12px', color: colors.text.muted, marginTop: `${spacing.sm}px`, marginBottom: 0 }}>
             {autoApproveNewApps
-              ? 'Apps your child installs are allowed right away. You still get a notification and can block them from the Apps tab.'
-              : 'Apps your child installs are blocked until you approve them from the Activity tab.'}
+              ? 'التطبيقات التي يثبّتها طفلك تُسمح فورًا. يصلك إشعار، ويمكنك حظرها من شاشة التطبيقات.'
+              : 'التطبيقات التي يثبّتها طفلك تبقى محظورة حتى توافق عليها من شاشة التنبيهات.'}
           </p>
           {autoApproveStatus && (
             <p role="alert" style={{ fontSize: '13px', color: colors.error, marginTop: `${spacing.sm}px`, marginBottom: 0 }}>{autoApproveStatus}</p>
@@ -651,29 +566,29 @@ export default function Settings() {
       )}
 
       <div data-tour-id="settings-override-pin">
-      <Collapsible title="Override PIN" icon="LockSimple" open={pinOpen} onToggle={() => setPinOpen(o => !o)} maxHeight="350px" {...collapsibleProps}>
+      <Collapsible title="رمز السماح" icon="LockSimple" open={pinOpen} onToggle={() => setPinOpen(o => !o)} maxHeight="350px" {...collapsibleProps}>
         <p style={{ fontSize: '12px', color: colors.text.muted, marginBottom: `${spacing.md}px`, marginTop: 0 }}>
-          Children enter this PIN on the block overlay to get temporary access. The PIN is hashed before leaving this device.
+          يُدخل الطفل هذا الرمز على شاشة الحظر للحصول على وصول مؤقت. يُشفَّر الرمز قبل خروجه من هذا الهاتف.
         </p>
         {currentPin && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: `${spacing.sm}px`, padding: `${spacing.sm}px ${spacing.md}px`, backgroundColor: colors.surface.base, borderRadius: `${radius.md}px`, marginBottom: `${spacing.md}px` }}>
             <span style={{ fontSize: '14px', color: colors.text.secondary }}>
-              Current PIN: <span style={{ fontFamily: 'monospace', fontSize: '16px', color: colors.text.primary, letterSpacing: '2px' }}>{pinRevealed ? currentPin : '••••'}</span>
+              الرمز الحالي: <span style={{ fontFamily: 'monospace', fontSize: '16px', color: colors.text.primary, letterSpacing: '2px' }}>{pinRevealed ? currentPin : '••••'}</span>
             </span>
             <button
               type="button"
               onClick={() => { window.callBare('haptic:tap'); setPinRevealed(v => !v); }}
               style={{ display: 'flex', alignItems: 'center', gap: `${spacing.xs}px`, background: 'none', border: 'none', padding: `${spacing.xs}px`, cursor: 'pointer', color: colors.text.muted, fontSize: '13px' }}
-              aria-label={pinRevealed ? 'Hide current PIN' : 'Show current PIN'}
+              aria-label={pinRevealed ? 'إخفاء الرمز الحالي' : 'إظهار الرمز الحالي'}
             >
               <Icon name={pinRevealed ? 'EyeSlash' : 'Eye'} size={18} color={colors.text.muted} />
-              {pinRevealed ? 'Hide' : 'Show'}
+              {pinRevealed ? 'إخفاء' : 'إظهار'}
             </button>
           </div>
         )}
-        <form onSubmit={handlePinSubmit} style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.md}px` }} aria-label="Change PIN form">
+        <form onSubmit={handlePinSubmit} style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.md}px` }} aria-label="تغيير الرمز">
           <label style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.xs}px`, fontSize: '14px', color: colors.text.secondary }}>
-            New PIN (4 to {MAX_PIN_LENGTH} digits)
+            رمز جديد (من 4 إلى {MAX_PIN_LENGTH} أرقام)
             <input
               type="text"
               value={newPin}
@@ -681,23 +596,23 @@ export default function Settings() {
                 setNewPin(e.target.value);
                 setPinStatus(null);
               }}
-              placeholder="e.g. 1234"
+              placeholder="مثال: 1234"
               style={inputStyle}
-              aria-label="New PIN"
+              aria-label="رمز جديد"
               inputMode="numeric"
               maxLength={MAX_PIN_LENGTH}
             />
           </label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.xs}px`, fontSize: '14px', color: colors.text.secondary }}>
-            Confirm PIN
+            تأكيد الرمز
             <input
               ref={confirmPinRef}
               type="text"
               value={confirmPin}
               onChange={(e) => { setConfirmPin(e.target.value); setPinStatus(null); }}
-              placeholder="Repeat PIN"
+              placeholder="أعد كتابة الرمز"
               style={inputStyle}
-              aria-label="Confirm PIN"
+              aria-label="تأكيد الرمز"
               inputMode="numeric"
               maxLength={MAX_PIN_LENGTH}
             />
@@ -706,10 +621,10 @@ export default function Settings() {
             <p style={{ color: colors.error, fontSize: '13px', margin: 0 }} role="alert">{pinStatus}</p>
           )}
           {pinStatus === 'success' && (
-            <p style={{ color: colors.success, fontSize: '13px', margin: 0 }} role="status">PIN updated successfully.</p>
+            <p style={{ color: colors.success, fontSize: '13px', margin: 0 }} role="status">تم تحديث الرمز.</p>
           )}
-          <Button type="submit" style={{ alignSelf: 'center' }} aria-label="Save PIN">
-            Save PIN
+          <Button type="submit" style={{ alignSelf: 'center' }} aria-label="حفظ الرمز">
+            حفظ الرمز
           </Button>
         </form>
       </Collapsible>
@@ -718,14 +633,14 @@ export default function Settings() {
       </SettingsGroup>
 
       {/* ── This device ────────────────────────────────────────────────────── */}
-      <SettingsGroup title="This device" colors={colors} spacing={spacing}>
+      <SettingsGroup title="هذا الهاتف" colors={colors} spacing={spacing}>
 
       {settingsLoaded && (
-        <Collapsible title="Appearance" icon="SunDim" open={appearanceOpen} onToggle={() => setAppearanceOpen(o => !o)} maxHeight="200px" {...collapsibleProps}>
+        <Collapsible title="المظهر" icon="SunDim" open={appearanceOpen} onToggle={() => setAppearanceOpen(o => !o)} maxHeight="200px" {...collapsibleProps}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.sm}px` }}>
               <Icon name={currentTheme === 'dark' ? 'Moon' : 'SunDim'} size={20} color={colors.text.primary} />
-              <span style={{ fontSize: '14px', color: colors.text.primary }}>{currentTheme === 'dark' ? 'Dark mode' : 'Light mode'}</span>
+              <span style={{ fontSize: '14px', color: colors.text.primary }}>{currentTheme === 'dark' ? 'الوضع الداكن' : 'الوضع الفاتح'}</span>
             </div>
             <Toggle checked={currentTheme === 'dark'} onChange={(checked) => setTheme(checked ? 'dark' : 'light')} />
           </div>
@@ -733,74 +648,33 @@ export default function Settings() {
       )}
 
       {settingsLoaded && relayStatus && (
-        <Collapsible title="Connection" icon="ShareNetwork" open={connectionOpen} onToggle={() => setConnectionOpen(o => !o)} maxHeight="620px" {...collapsibleProps}>
+        <Collapsible title="الاتصال" icon="ShareNetwork" open={connectionOpen} onToggle={() => setConnectionOpen(o => !o)} maxHeight="620px" {...collapsibleProps}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: `${spacing.md}px` }}>
-            <span style={{ fontSize: '14px', color: colors.text.primary }}>Use the PearGuard relay when a direct connection fails</span>
-            <Toggle checked={relayEnabled} onChange={handleRelayToggle} ariaLabel="Use the relay when a direct connection fails" />
+            <span style={{ fontSize: '14px', color: colors.text.primary }}>استخدام الخادم الوسيط عند تعذّر الاتصال المباشر</span>
+            <Toggle checked={relayEnabled} onChange={handleRelayToggle} ariaLabel="استخدام الخادم الوسيط" />
           </div>
           <p style={{ fontSize: '12px', color: colors.text.muted, marginTop: `${spacing.sm}px`, marginBottom: 0 }}>
-            Your devices always try to connect to each other directly first. On some mobile and home networks a
-            direct connection is impossible, and without a helper the parent device simply cannot reach the child.
-            When that happens PearGuard passes the connection through a relay we run.
+            يحاول الهاتفان الاتصال ببعضهما مباشرة دائمًا. على بعض الشبكات يتعذّر ذلك، فيمر الاتصال عبر خادم وسيط تديره شركة PeerLoom. البيانات تبقى مشفّرة ولا يقرؤها الخادم. هذا الخيار مطفأ افتراضيًا.
           </p>
-          <p style={{ fontSize: '12px', color: colors.text.muted, marginTop: `${spacing.sm}px`, marginBottom: 0 }}>
-            The relay cannot read anything it carries - everything stays encrypted between your two devices. It does
-            see that two devices are talking and how much data they send. Turn this off to stay strictly device-to-device,
-            knowing some networks will then never connect.
-          </p>
-          {relayStatus.relaying && (
-            <div style={{ marginTop: `${spacing.md}px`, fontSize: '12px', color: colors.text.secondary }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>Times a direct connection failed and the relay was tried</span>
-                <span style={{ color: colors.text.primary }}>{relayStatus.relaying.attempts}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-                <span>Of those, connected through the relay</span>
-                <span style={{ color: colors.text.primary }}>{relayStatus.relaying.successes}</span>
-              </div>
-              {relayStatus.relaying.attempts === 0 && (
-                <p style={{ marginTop: `${spacing.sm}px`, marginBottom: 0, color: colors.text.muted }}>
-                  Zero is the good number here - it means your devices have always managed to connect directly.
-                </p>
-              )}
-            </div>
-          )}
-          {relayStatus.randomized && (
-            <p style={{ fontSize: '12px', color: colors.text.muted, marginTop: `${spacing.sm}px`, marginBottom: 0 }}>
-              This device is on a network that blocks direct connections entirely, so it uses the relay every time.
-            </p>
-          )}
         </Collapsible>
       )}
 
       </SettingsGroup>
 
       {/* ── Data ───────────────────────────────────────────────────────────── */}
-      <SettingsGroup title="Data" colors={colors} spacing={spacing}>
+      <SettingsGroup title="البيانات" colors={colors} spacing={spacing}>
 
       {settingsLoaded && (
-        <Collapsible title="Device Backup" icon="Export" open={backupOpen} onToggle={() => setBackupOpen(o => !o)} maxHeight="220px" {...collapsibleProps}>
+        <Collapsible title="نسخة احتياطية" icon="Export" open={backupOpen} onToggle={() => setBackupOpen(o => !o)} maxHeight="220px" {...collapsibleProps}>
           <div style={{ fontSize: '13px', color: colors.text.muted, marginBottom: `${spacing.sm}px` }}>
-            Save your full parent state (identity, children, policies) to migrate to a new device. To restore a backup, install the app on a fresh device and choose "Restore parent from backup" on the welcome screen.
+            احفظ كل بيانات الوالد (الهوية والأطفال والقواعد) لنقلها إلى هاتف جديد. احتفظ بها في مكان آمن: إذا ضاع هاتفك فهي الطريقة الوحيدة لاستعادة التحكم في هواتف أطفالك. للاستعادة: ثبّت التطبيق على الهاتف الجديد واختر «استعادة الوالد من نسخة احتياطية».
           </div>
           <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <Button variant="secondary" icon="Export" onClick={() => { window.callBare('haptic:tap'); setBackupMode('export'); }}>Export backup</Button>
+            <Button variant="secondary" icon="Export" onClick={() => { window.callBare('haptic:tap'); setBackupMode('export'); }}>تصدير النسخة</Button>
           </div>
         </Collapsible>
       )}
 
-      <Collapsible title="Storage" icon="Trash" open={storageOpen} onToggle={() => setStorageOpen(o => !o)} maxHeight="400px" {...collapsibleProps}>
-        <p style={{ fontSize: '12px', color: colors.text.muted, marginBottom: `${spacing.md}px`, marginTop: 0 }}>
-          The local database grows over time as telemetry (usage reports, alerts, sessions) accumulates. Check the current footprint and reclaim disk when it gets large.
-        </p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px`, alignItems: 'center' }}>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); handleStorageBreakdown(); }} disabled={storageBusy} style={{ minWidth: '200px' }}>Storage Breakdown</Button>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); handleStorageAnalyze(); }} disabled={storageBusy} style={{ minWidth: '200px' }}>Analyze Reclaimable</Button>
-          <Button onClick={() => { window.callBare('haptic:tap'); setReclaimConfirm(true); }} disabled={storageBusy || !storageAnalyze} style={{ minWidth: '200px' }}>Reclaim Storage</Button>
-        </div>
-        {storageBusy && <p style={{ fontSize: '13px', color: colors.text.muted, margin: `${spacing.md}px 0 0`, textAlign: 'center' }}>Working...</p>}
-        {storageError && <p style={{ fontSize: '13px', color: colors.error, margin: `${spacing.md}px 0 0`, textAlign: 'center' }}>{storageError}</p>}
-      </Collapsible>
 
       </SettingsGroup>
 
@@ -811,33 +685,13 @@ export default function Settings() {
         onClose={() => setBackupMode(null)}
       />
 
-      <StorageModal
-        modal={storageModal}
-        onClose={() => setStorageModal(null)}
-        breakdown={storageBreakdown}
-        analyze={storageAnalyze}
-        result={reclaimResult}
-        colors={colors}
-        typography={typography}
-        spacing={spacing}
-        radius={radius}
-        formatBytes={formatBytes}
-      />
 
-      {reclaimConfirm && (
-        <div onClick={() => setReclaimConfirm(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: `${spacing.lg}px` }}>
-          <div onClick={(e) => e.stopPropagation()} style={{ backgroundColor: colors.surface.card, borderRadius: `${radius.lg}px`, padding: `${spacing.lg}px`, maxWidth: 420, width: '100%', border: `1px solid ${colors.border}` }}>
-            <h3 style={{ ...typography.subheading, color: colors.text.primary, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>Reclaim Storage?</h3>
-            <p style={{ fontSize: '13px', color: colors.text.secondary, margin: 0, marginBottom: `${spacing.lg}px`, lineHeight: 1.5, textAlign: 'center' }}>
-              This permanently deletes historical usage reports, alerts, override grants, bypass events and session logs. Identity, children, policies and pending requests are preserved.
-            </p>
-            <div style={{ display: 'flex', gap: `${spacing.sm}px`, justifyContent: 'center' }}>
-              <Button variant="secondary" onClick={() => setReclaimConfirm(false)} style={{ flex: 1, maxWidth: 160 }}>Cancel</Button>
-              <Button onClick={() => { window.callBare('haptic:tap'); handleStorageReclaim(); }} style={{ flex: 1, maxWidth: 160 }}>Reclaim now</Button>
-            </div>
-          </div>
-        </div>
-      )}
+
+      <div style={{ display: 'flex', justifyContent: 'center', marginTop: `${spacing.lg}px` }}>
+        <Button variant="secondary" icon="Info" onClick={() => { window.callBare('haptic:tap'); window.__pearTourNavigate?.('about'); }}>
+          حول التطبيق
+        </Button>
+      </div>
 
       {/* No global save button: every section on this page persists on change. */}
       <div style={{ height: `${spacing.xxl}px` }} />

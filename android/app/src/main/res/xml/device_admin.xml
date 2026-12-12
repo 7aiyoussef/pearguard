@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <device-admin>
     <uses-policies>
-        <!-- Prevents the app from being uninstalled while enrolled as device admin -->
+        <!-- Family Control: no wipe-data. Device admin only makes uninstalling take an extra step. -->
         <force-lock />
-        <wipe-data />
     </uses-policies>
 </device-admin>

@@ -3,12 +3,12 @@ import { useTheme } from '../theme.js'
 
 function statusBadge(status, colors) {
   switch (status) {
-    case 'approved': return { label: 'Approved!', color: colors.success }
-    case 'denied':   return { label: 'Denied',    color: colors.error }
+    case 'approved': return { label: 'تمت الموافقة!', color: colors.success }
+    case 'denied':   return { label: 'رُفض',    color: colors.error }
     // Nobody answered inside the window. Saying so beats a "Pending..." that
     // would sit there forever, and the child can ask again now.
-    case 'expired':  return { label: 'No answer',  color: colors.text.muted }
-    default:         return { label: 'Pending...', color: colors.text.muted }
+    case 'expired':  return { label: 'بلا رد',  color: colors.text.muted }
+    default:         return { label: 'بانتظار الرد...', color: colors.text.muted }
   }
 }
 
@@ -50,7 +50,7 @@ export default function ChildRequests({ embedded = false } = {}) {
   if (loading) {
     return (
       <div style={{ padding: `${spacing.xl}px`, color: colors.text.muted, ...typography.body }}>
-        Loading...
+        جارٍ التحميل...
       </div>
     )
   }
@@ -63,7 +63,7 @@ export default function ChildRequests({ embedded = false } = {}) {
         marginBottom: `${spacing.base}px`,
         display: 'flex', alignItems: 'center', justifyContent: embedded ? 'center' : 'space-between',
       }}>
-        {!embedded && <h2 style={{ ...typography.display, color: colors.text.primary, margin: 0 }}>My Requests</h2>}
+        {!embedded && <h2 style={{ ...typography.display, color: colors.text.primary, margin: 0 }}>طلباتي</h2>}
         {hasResolved && (
           <button
             onClick={() => { window.callBare('haptic:tap'); handleClearResolved(); }}
@@ -78,13 +78,13 @@ export default function ChildRequests({ embedded = false } = {}) {
               cursor: clearing ? 'not-allowed' : 'pointer',
             }}
           >
-            {clearing ? 'Clearing...' : 'Clear resolved'}
+            {clearing ? 'جارٍ المسح...' : 'مسح المنتهية'}
           </button>
         )}
       </div>
 
       {requests.length === 0 && (
-        <p style={{ ...typography.body, color: colors.text.muted, ...(embedded && { textAlign: 'center' }) }}>No requests yet.</p>
+        <p style={{ ...typography.body, color: colors.text.muted, ...(embedded && { textAlign: 'center' }) }}>لا توجد طلبات بعد.</p>
       )}
 
       {requests.map((req) => {
@@ -105,7 +105,7 @@ export default function ChildRequests({ embedded = false } = {}) {
           >
             <div>
               <div style={{ ...typography.body, fontWeight: '600', color: colors.text.primary }}>
-                {req.packageName === 'general' ? 'More screen time' : (req.appName || req.packageName)}
+                {req.packageName === 'general' ? 'وقت شاشة إضافي' : (req.appName || req.packageName)}
               </div>
               <div style={{ ...typography.caption, color: colors.text.muted, marginTop: `${spacing.xs}px` }}>
                 {new Date(req.requestedAt).toLocaleTimeString()}

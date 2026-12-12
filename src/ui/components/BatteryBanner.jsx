@@ -29,40 +29,37 @@ function BatteryHelpModal({ onAllow, onClose }) {
         <div style={{ textAlign: 'center' }}>
           <Icon name="Warning" size={32} color={AMBER} />
           <h2 style={{ ...typography.heading, color: colors.text.primary, marginTop: `${spacing.md}px`, marginBottom: `${spacing.sm}px` }}>
-            Keep PearGuard running
+            أبقِ Family Control يعمل
           </h2>
         </div>
         <p style={{ ...typography.body, color: colors.text.secondary, lineHeight: '1.6', marginTop: 0, marginBottom: `${spacing.md}px` }}>
-          To keep monitoring your child's device, PearGuard needs to stay
-          connected in the background. Battery saver and power management can
-          shut it down.
+          ليبقى التطبيق متصلًا بهاتف طفلك، يجب أن يعمل في الخلفية. قد يوقفه
+          توفير البطارية أو إدارة الطاقة.
         </p>
         <p style={{ ...typography.body, color: colors.text.primary, fontWeight: '600', marginBottom: `${spacing.xs}px` }}>
-          1. Allow background activity
+          1. السماح بالعمل في الخلفية
         </p>
         <p style={{ ...typography.body, color: colors.text.secondary, lineHeight: '1.6', marginTop: 0, marginBottom: `${spacing.md}px` }}>
-          Tap the button below and choose Allow when asked to let PearGuard run
-          without battery restrictions.
+          اضغط الزر في الأسفل، ثم اختر «سماح» ليعمل التطبيق دون قيود البطارية.
         </p>
         <p style={{ ...typography.body, color: colors.text.primary, fontWeight: '600', marginBottom: `${spacing.xs}px` }}>
-          2. Check your phone's extra settings
+          2. تحقّق من إعدادات هاتفك الإضافية
         </p>
         <p style={{ ...typography.body, color: colors.text.secondary, lineHeight: '1.6', marginTop: 0, marginBottom: `${spacing.md}px` }}>
-          Some manufacturers add their own controls that you have to enable by
-          hand:
+          بعض الشركات تضيف إعدادات خاصة يجب تفعيلها يدويًا:
         </p>
-        <ul style={{ ...typography.body, color: colors.text.secondary, lineHeight: '1.6', marginTop: 0, marginBottom: `${spacing.xl}px`, paddingLeft: `${spacing.xl}px` }}>
-          <li>Samsung: Settings &gt; Battery &gt; Background usage limits &gt; remove PearGuard from "Sleeping apps".</li>
-          <li>Xiaomi / Redmi / POCO: Settings &gt; Apps &gt; PearGuard &gt; Autostart on, and set Battery saver to "No restrictions".</li>
-          <li>OnePlus / Oppo / Realme: Settings &gt; Battery &gt; allow background activity / disable "Sleep standby optimization".</li>
-          <li>Huawei: Settings &gt; Apps &gt; PearGuard &gt; Battery &gt; turn off "Manage automatically" and allow background.</li>
+        <ul style={{ ...typography.body, color: colors.text.secondary, lineHeight: '1.6', marginTop: 0, marginBottom: `${spacing.xl}px`, paddingInlineStart: `${spacing.xl}px` }}>
+          <li>سامسونج: الإعدادات ← البطارية ← حدود الاستخدام في الخلفية ← أزل التطبيق من «التطبيقات النائمة».</li>
+          <li>شاومي / ريدمي / بوكو: الإعدادات ← التطبيقات ← Family Control ← فعّل التشغيل التلقائي، واجعل توفير البطارية «بلا قيود».</li>
+          <li>وان بلس / أوبو / ريلمي: الإعدادات ← البطارية ← اسمح بالعمل في الخلفية، وأوقف «تحسين وضع السكون».</li>
+          <li>هواوي: الإعدادات ← التطبيقات ← Family Control ← البطارية ← أوقف «الإدارة التلقائية» واسمح بالعمل في الخلفية.</li>
         </ul>
         <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
           <Button onClick={onAllow} style={{ width: '100%' }}>
-            Allow background activity
+            السماح بالعمل في الخلفية
           </Button>
           <Button variant="secondary" onClick={onClose} style={{ width: '100%' }}>
-            Close
+            إغلاق
           </Button>
         </div>
       </div>
@@ -113,10 +110,10 @@ export default function BatteryBanner() {
         <Icon name="Warning" size={20} color={AMBER} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <p style={{ ...typography.body, color: colors.text.primary, margin: 0, fontWeight: '600' }}>
-            Battery saver may stop monitoring
+            قد يوقف توفير البطارية الحماية
           </p>
           <p style={{ ...typography.caption, color: colors.text.secondary, margin: 0 }}>
-            Allow PearGuard to run in the background so it keeps reporting.
+            اسمح للتطبيق بالعمل في الخلفية ليبقى متصلًا.
           </p>
         </div>
         <button
@@ -127,11 +124,11 @@ export default function BatteryBanner() {
             padding: `${spacing.xs}px ${spacing.md}px`, cursor: 'pointer', whiteSpace: 'nowrap',
           }}
         >
-          Fix
+          إصلاح
         </button>
         <button
           onClick={() => setDismissed(true)}
-          aria-label="Dismiss"
+          aria-label="إخفاء"
           style={{ background: 'none', border: 'none', cursor: 'pointer', color: colors.text.muted, padding: `${spacing.xs}px`, lineHeight: 1 }}
         >
           <Icon name="X" size={16} color={colors.text.muted} />

@@ -3,17 +3,10 @@ import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 import Button from './primitives/Button.jsx';
 import Modal from './primitives/Modal.jsx';
-import RulesTransferModal from './RulesTransferModal.jsx';
 
 export default function AdvancedTab({ child, onUnpair }) {
   const { colors, spacing, typography, radius } = useTheme();
-  const [transferMode, setTransferMode] = useState(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
-
-  function openTransfer(mode) {
-    window.callBare('haptic:tap');
-    setTransferMode(mode);
-  }
 
   async function handleRemove() {
     window.callBare('haptic:tap');
@@ -41,10 +34,10 @@ export default function AdvancedTab({ child, onUnpair }) {
     try {
       const res = await window.callBare('rules:restoreArchive', { archiveKey: a.key, targetChildPubKey: child.publicKey });
       setRestoreNote(res && res.ok
-        ? `Restored ${a.displayName}'s rules to the ${res.appCount} app${res.appCount === 1 ? '' : 's'} on this device.`
-        : 'Those rules are no longer available.');
+        ? `استُعيدت قواعد ${a.displayName} على ${res.appCount} تطبيق في هذا الهاتف.`
+        : 'هذه القواعد لم تعد متوفرة.');
     } catch {
-      setRestoreNote('Could not restore those rules.');
+      setRestoreNote('تعذّرت استعادة هذه القواعد.');
     } finally {
       setRestoring(null);
     }
@@ -52,20 +45,10 @@ export default function AdvancedTab({ child, onUnpair }) {
 
   return (
     <div style={{ padding: `${spacing.base}px`, display: 'flex', flexDirection: 'column', gap: `${spacing.lg}px` }}>
-      <Section title="Rules Transfer" colors={colors} spacing={spacing} typography={typography} radius={radius}>
-        <p style={{ ...typography.body, color: colors.text.muted, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>
-          Export {child.displayName}'s rules to a JSON file, or import rules from another child.
-        </p>
-        <div style={{ display: 'flex', gap: `${spacing.sm}px`, justifyContent: 'center' }}>
-          <Button variant="secondary" icon="Export" onClick={() => openTransfer('export')} style={{ flex: 1 }}>Export</Button>
-          <Button variant="secondary" icon="DownloadSimple" onClick={() => openTransfer('import')} style={{ flex: 1 }}>Import</Button>
-        </div>
-      </Section>
-
       {archives.length > 0 && (
-        <Section title="Restore Kept Rules" colors={colors} spacing={spacing} typography={typography} radius={radius}>
+        <Section title="استعادة قواعد محفوظة" colors={colors} spacing={spacing} typography={typography} radius={radius}>
           <p style={{ ...typography.body, color: colors.text.muted, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>
-            Rules kept from a device you unpaired. Applying a set only affects apps installed on {child.displayName}'s device.
+            قواعد محفوظة من هاتف ألغيت اقترانه. تُطبَّق فقط على التطبيقات المثبّتة في هاتف {child.displayName}.
           </p>
           {archives.map((a) => (
             <div key={a.key} style={{
@@ -75,10 +58,10 @@ export default function AdvancedTab({ child, onUnpair }) {
               <div style={{ flex: 1 }}>
                 <div style={{ ...typography.body, color: colors.text.primary }}>{a.displayName}</div>
                 <div style={{ ...typography.caption, color: colors.text.muted }}>
-                  {a.appCount} app{a.appCount === 1 ? '' : 's'}
-                  {a.scheduleCount > 0 ? `, ${a.scheduleCount} schedule${a.scheduleCount === 1 ? '' : 's'}` : ''}
-                  {a.hasScreenTimeLimit ? ', screen time limit' : ''}
-                  {a.archivedAt ? ` \u00b7 unpaired ${new Date(a.archivedAt).toLocaleDateString()}` : ''}
+                  {a.appCount} تطبيق
+                  {a.scheduleCount > 0 ? `، ${a.scheduleCount} جدول` : ''}
+                  {a.hasScreenTimeLimit ? '، حد وقت الشاشة' : ''}
+                  {a.archivedAt ? ` \u00b7 أُلغي الاقتران ${new Date(a.archivedAt).toLocaleDateString('ar')}` : ''}
                 </div>
               </div>
               <Button
@@ -86,7 +69,7 @@ export default function AdvancedTab({ child, onUnpair }) {
                 disabled={restoring === a.key}
                 onClick={() => { window.callBare('haptic:tap'); restoreArchive(a); }}
               >
-                {restoring === a.key ? 'Restoring...' : 'Restore'}
+                {restoring === a.key ? 'جارٍ الاستعادة...' : 'استعادة'}
               </Button>
             </div>
           ))}
@@ -98,14 +81,14 @@ export default function AdvancedTab({ child, onUnpair }) {
         </Section>
       )}
 
-      <Section title="Danger Zone" colors={colors} spacing={spacing} typography={typography} radius={radius}>
+      <Section title="إزالة الطفل" colors={colors} spacing={spacing} typography={typography} radius={radius}>
         <p style={{ ...typography.body, color: colors.text.muted, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>
-          Removing {child.displayName} unpairs this device. You'll need to re-pair to monitor it again.
-          Their rules are kept, so you can put them back if you do.
+          إزالة {child.displayName} تلغي اقتران هاتفه، وستحتاج إلى اقتران جديد للتحكم فيه مرة أخرى.
+          تُحفظ قواعده، فيمكنك إعادتها لاحقًا.
         </p>
         <div style={{ display: 'flex', justifyContent: 'center' }}>
           <Button variant="danger" icon="Trash" onClick={() => { window.callBare('haptic:tap'); setConfirmRemove(true); }}>
-            Unpair {child.displayName}
+            إلغاء اقتران {child.displayName}
           </Button>
         </div>
       </Section>
@@ -113,21 +96,15 @@ export default function AdvancedTab({ child, onUnpair }) {
       <Modal
         visible={confirmRemove}
         onClose={() => setConfirmRemove(false)}
-        title={`Unpair from ${child.displayName}?`}
+        title={`إلغاء الاقتران مع ${child.displayName}؟`}
         footer={<>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setConfirmRemove(false); }} style={{ flex: 1 }}>Cancel</Button>
-          <Button variant="danger" icon="Trash" onClick={handleRemove} style={{ flex: 1 }}>Unpair</Button>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setConfirmRemove(false); }} style={{ flex: 1 }}>إلغاء</Button>
+          <Button variant="danger" icon="Trash" onClick={handleRemove} style={{ flex: 1 }}>إلغاء الاقتران</Button>
         </>}
       >
-        This will remove {child.displayName} from your dashboard. You'll need to re-pair to monitor this device again.
+        سيُزال {child.displayName} من الرئيسية، وستحتاج إلى اقتران جديد للتحكم في هذا الهاتف.
       </Modal>
 
-      <RulesTransferModal
-        visible={transferMode !== null}
-        mode={transferMode || 'export'}
-        child={child}
-        onClose={() => setTransferMode(null)}
-      />
     </div>
   );
 }

@@ -5,15 +5,15 @@ import Button from './primitives/Button.jsx';
 
 // Bonus-time durations offered when a parent hands out screen time.
 const GRANT_OPTIONS = [
-  { label: '15m', seconds: 15 * 60 },
-  { label: '30m', seconds: 30 * 60 },
-  { label: '1h', seconds: 60 * 60 },
-  { label: '2h', seconds: 120 * 60 },
+  { label: '15 د', seconds: 15 * 60 },
+  { label: '30 د', seconds: 30 * 60 },
+  { label: 'ساعة', seconds: 60 * 60 },
+  { label: 'ساعتان', seconds: 120 * 60 },
 ];
 
 function grantLabel(seconds) {
   const m = seconds / 60;
-  return m >= 60 ? `${m / 60}h` : `${m}m`;
+  return m >= 60 ? (m === 60 ? 'ساعة' : m === 120 ? 'ساعتين' : `${m / 60} ساعات`) : `${m} دقيقة`;
 }
 
 // Proactive "grant bonus time" sheet, shared by the dashboard cards and the
@@ -48,19 +48,19 @@ export default function GrantTimeModal({ child, visible, onClose }) {
     <Modal
       visible={visible}
       onClose={close}
-      title={grantedSeconds ? 'Bonus time granted' : `Grant bonus time to ${child?.displayName}?`}
+      title={grantedSeconds ? 'تم منح الوقت الإضافي' : `منح وقت إضافي لـ${child?.displayName}؟`}
       footer={grantedSeconds
-        ? <Button onClick={() => { window.callBare('haptic:tap'); close(); }} style={{ flex: 1 }}>Done</Button>
-        : <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); close(); }} style={{ flex: 1 }}>Cancel</Button>}
+        ? <Button onClick={() => { window.callBare('haptic:tap'); close(); }} style={{ flex: 1 }}>تم</Button>
+        : <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); close(); }} style={{ flex: 1 }}>إلغاء</Button>}
     >
       {grantedSeconds ? (
         <div style={{ textAlign: 'center', ...typography.body, color: colors.text.primary }}>
-          Added <strong>{grantLabel(grantedSeconds)}</strong> to {child?.displayName}'s screen time for today.
+          أُضيف <strong>{grantLabel(grantedSeconds)}</strong> إلى وقت شاشة {child?.displayName} لهذا اليوم.
         </div>
       ) : (
         <>
           <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px`, ...typography.caption, color: colors.text.secondary }}>
-            Tops up today's screen-time budget. Schedules, per-app limits and blocked apps still apply.
+            يزيد وقت الشاشة لهذا اليوم. التطبيقات المحظورة وحدود كل تطبيق تبقى كما هي.
           </div>
           <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>
             {GRANT_OPTIONS.map((opt) => (

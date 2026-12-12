@@ -1,6 +1,6 @@
 // The child re-scans its installed apps on every parent reconnect. It must not
-// re-send the whole catalogue to a parent that already has it, but a co-parent
-// who pairs later must still get it (#109).
+// re-send the whole catalogue to a parent that already has it. Family Control
+// v1 has one parent per child: a second parent is refused.
 module.exports = {
   name: 'app-list-not-resent',
   async run (lib, log) {
@@ -50,28 +50,18 @@ module.exports = {
       log('scan after a real reconnect relayed to', afterReconnect.relayedTo)
       if (afterReconnect.relayedTo !== 0) throw new Error('a reconnect re-sent the whole catalogue')
 
-      // A co-parent pairing later still needs it, even though nothing changed.
+      // One parent per child: a second parent's invite is refused.
       await init(coparent, true)
       await call(coparent, 'setMode', ['parent'])
-      await call(coparent, 'identity:setName', { name: 'Mummy' })
       const coInvite = await call(coparent, 'invite:generate')
-      const coPaired = waitEvent(coparent, (m) => m.event === 'peer:paired', 90000)
-      await call(child, 'acceptInvite', [coInvite.inviteLink])
-      await coPaired
-      await new Promise((r) => setTimeout(r, 3000))
-      const forCoparent = await call(child, 'apps:sync', { apps: APPS, installedAll: ALL })
-      log('scan after a co-parent paired relayed to', forCoparent.relayedTo)
-      if (forCoparent.relayedTo !== 1) throw new Error('the co-parent was left without the catalogue (#109)')
-      await new Promise((r) => setTimeout(r, 2500))
-      const coCount = Object.keys(((await call(coparent, 'policy:get', { childPublicKey: childPub })) || {}).apps || {}).length
-      log('co-parent now holds', coCount, 'apps')
-      if (coCount !== APPS.length) throw new Error('co-parent holds ' + coCount + ' apps, expected ' + APPS.length)
+      let refused = false
+      try { await call(child, 'acceptInvite', [coInvite.inviteLink]) } catch (e) { refused = /مقترن بوالد آخر/.test(e.message) }
+      if (!refused) throw new Error('the child accepted a second parent')
+      log('second parent refused')
 
-      // And an app appearing still reaches everyone.
-      const grown = [...APPS, { packageName: 'com.new', appName: 'New' }]
-      const afterInstall = await call(child, 'apps:sync', { apps: grown, installedAll: [...ALL, 'com.new'] })
-      log('scan after an install relayed to', afterInstall.relayedTo)
-      if (afterInstall.relayedTo !== 2) throw new Error('an install did not reach both parents')
+      // And an app appearing still reaches the parent.
+      const afterInstall = await call(child, 'apps:sync', { apps: [...APPS, { packageName: 'com.new', appName: 'New' }], installedAll: [...ALL, 'com.new'] })
+      if (afterInstall.relayedTo !== 1) throw new Error('an install did not reach the parent')
     } finally {
       teardown([parent, coparent, child])
     }

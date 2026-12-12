@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 import Button from './primitives/Button.jsx';
@@ -6,27 +6,25 @@ import Avatar from './Avatar.jsx';
 import UsageTab from './UsageTab.jsx';
 import AppsTab from './AppsTab.jsx';
 import ActivityTab from './ActivityTab.jsx';
-import RulesTab from './RulesTab.jsx';
 import AdvancedTab from './AdvancedTab.jsx';
-import UsageReports from './UsageReports.jsx';
 import Modal from './primitives/Modal.jsx';
 import Input from './primitives/Input.jsx';
 import GrantTimeModal from './GrantTimeModal.jsx';
 import PauseModal from './PauseModal.jsx';
 
+// Family Control: four screens per child (Apps, Usage, Alerts, Settings).
 const TABS = [
-  { key: 'usage', label: 'Usage', icon: 'ChartBar' },
-  { key: 'apps', label: 'Apps', icon: 'SquaresFour' },
-  { key: 'activity', label: 'Activity', icon: 'ListBullets' },
-  { key: 'rules', label: 'Rules', icon: 'Shield' },
-  { key: 'advanced', label: 'Advanced', icon: 'GearSix' },
+  { key: 'apps', label: 'التطبيقات', icon: 'SquaresFour' },
+  { key: 'usage', label: 'الاستخدام', icon: 'ChartBar' },
+  { key: 'activity', label: 'التنبيهات', icon: 'ListBullets' },
+  { key: 'advanced', label: 'الإعدادات', icon: 'GearSix' },
 ];
 
-const TAB_COMPONENTS = { usage: UsageTab, apps: AppsTab, activity: ActivityTab, rules: RulesTab };
+const TAB_COMPONENTS = { usage: UsageTab, apps: AppsTab, activity: ActivityTab };
 
 export default function ChildDetail({ child, initialTab, onBack }) {
   const { colors, typography, spacing, radius } = useTheme();
-  const [tab, setTab] = useState(initialTab || 'usage');
+  const [tab, setTab] = useState(TABS.some((t) => t.key === initialTab) ? initialTab : 'apps');
   // Listen for notification deep link events directly so we always switch tab,
   // even when the same tab value is requested consecutively (prop wouldn't change).
   useEffect(() => {
@@ -35,7 +33,6 @@ export default function ChildDetail({ child, initialTab, onBack }) {
     });
     return () => unsub();
   }, []);
-  const [showReports, setShowReports] = useState(() => !!window.__pearScreenshotShowReports);
   const [confirmLock, setConfirmLock] = useState(false);
   const [locked, setLocked] = useState(child.locked || false);
   const [lockMessage, setLockMessage] = useState('');
@@ -44,7 +41,6 @@ export default function ChildDetail({ child, initialTab, onBack }) {
   // Free-time / holiday pause — suspend all enforcement until pauseUntil.
   const [pauseOpen, setPauseOpen] = useState(false);
   const [pauseUntil, setPauseUntil] = useState(child.pauseUntil || 0);
-  const [leaveAt, setLeaveAt] = useState(child.leaveEffectiveAt || 0);
   const isPaused = pauseUntil && Date.now() < pauseUntil;
 
   function onLockButtonClick() {
@@ -78,24 +74,6 @@ export default function ChildDetail({ child, initialTab, onBack }) {
     setPauseOpen(true);
   }
 
-  // Android back gesture: close UsageReports sub-view
-  const backHandler = useCallback(() => {
-    if (showReports) {
-      setShowReports(false);
-      return true;
-    }
-    return false;
-  }, [showReports]);
-
-  useEffect(() => {
-    window.__registerBackHandler?.(backHandler);
-    return () => window.__unregisterBackHandler?.(backHandler);
-  }, [backHandler]);
-
-  if (showReports) {
-    return <UsageReports childPublicKey={child.publicKey} onBack={() => setShowReports(false)} />;
-  }
-
   const ActiveComponent = TAB_COMPONENTS[tab] || UsageTab;
 
   return (
@@ -108,7 +86,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
         backgroundColor: colors.surface.card,
       }}>
         <button onClick={onBack} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px` }}>
-          <Icon name="CaretLeft" size={20} color={colors.primary} />
+          <Icon name="CaretRight" size={20} color={colors.primary} />
         </button>
         <Avatar avatar={child.avatarThumb} name={child.displayName} size={32} />
         <span style={{
@@ -123,7 +101,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
         <button
           onClick={openPause}
           style={{ background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px` }}
-          aria-label={isPaused ? 'Free time active' : 'Pause protection'}
+          aria-label={isPaused ? 'الوقت الحر مفعّل' : 'إيقاف الحماية مؤقتًا'}
         >
           <Icon name="SunDim" size={20} color={isPaused ? colors.secondary : colors.text.muted} weight={isPaused ? 'fill' : 'regular'} />
         </button>
@@ -131,7 +109,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
         <button
           onClick={openGrant}
           style={{ background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px` }}
-          aria-label="Grant bonus time"
+          aria-label="منح وقت إضافي"
         >
           <Icon name="Clock" size={20} color={colors.text.muted} />
         </button>
@@ -139,43 +117,12 @@ export default function ChildDetail({ child, initialTab, onBack }) {
         <button
           onClick={onLockButtonClick}
           style={{ background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px` }}
-          aria-label={locked ? 'Unlock device' : 'Lock device'}
+          aria-label={locked ? 'فتح الهاتف' : 'قفل الهاتف'}
         >
           <Icon name={locked ? 'LockSimple' : 'LockSimpleOpen'} size={20} color={locked ? colors.error : colors.text.muted} />
         </button>
 
       </div>
-
-      {/* The child asked to remove supervision. This is the one place the parent
-          can say no, so it sits above the tabs rather than inside one. */}
-      {leaveAt > Date.now() && (
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: `${spacing.sm}px`,
-          padding: `${spacing.md}px ${spacing.base}px`,
-          backgroundColor: `${colors.error}22`,
-          borderBottom: `1px solid ${colors.error}44`,
-        }}>
-          <Icon name="Warning" size={20} color={colors.error} />
-          <div style={{ flex: 1 }}>
-            <div style={{ ...typography.body, fontWeight: '600', color: colors.error }}>
-              {child.displayName} asked to remove supervision
-            </div>
-            <div style={{ ...typography.caption, color: colors.text.secondary }}>
-              Happens {new Date(leaveAt).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })} unless you stop it
-            </div>
-          </div>
-          <Button
-            variant="secondary"
-            onClick={async () => {
-              window.callBare('haptic:tap');
-              await window.callBare('child:cancelLeave', { childPublicKey: child.publicKey }).catch(() => {});
-              setLeaveAt(0);
-            }}
-          >
-            Stop it
-          </Button>
-        </div>
-      )}
 
       {/* Sub-tabs */}
       <div style={{
@@ -211,7 +158,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
       {/* Content */}
       <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
         {tab === 'usage' ? (
-          <UsageTab childPublicKey={child.publicKey} onShowReports={() => setShowReports(true)} />
+          <UsageTab childPublicKey={child.publicKey} />
         ) : tab === 'advanced' ? (
           <AdvancedTab child={child} onUnpair={onBack} />
         ) : (
@@ -222,18 +169,18 @@ export default function ChildDetail({ child, initialTab, onBack }) {
       <Modal
         visible={confirmLock}
         onClose={() => { setConfirmLock(false); setLockMessage(''); }}
-        title={`Lock ${child.displayName}'s device?`}
+        title={`قفل هاتف ${child.displayName}؟`}
         footer={<>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setConfirmLock(false); setLockMessage(''); }} style={{ flex: 1 }}>Cancel</Button>
-          <Button variant="danger" icon="LockSimple" onClick={handleConfirmLock} style={{ flex: 1 }}>Lock</Button>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setConfirmLock(false); setLockMessage(''); }} style={{ flex: 1 }}>إلغاء</Button>
+          <Button variant="danger" icon="LockSimple" onClick={handleConfirmLock} style={{ flex: 1 }}>قفل</Button>
         </>}
       >
         <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px` }}>
-          This will immediately block all apps on {child.displayName}'s device until you unlock it.
+          سيتم حظر كل التطبيقات على هاتف {child.displayName} فورًا حتى تفتحه أنت.
         </div>
         <Input
-          label="Message (optional)"
-          placeholder="Shown to your child on the block screen"
+          label="رسالة (اختياري)"
+          placeholder="تظهر لطفلك على شاشة الحظر"
           value={lockMessage}
           onChange={(e) => setLockMessage(e.target.value.slice(0, 280))}
           maxLength={280}

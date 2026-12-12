@@ -6,18 +6,18 @@ import Modal from './primitives/Modal.jsx'
 import Button from './primitives/Button.jsx'
 
 function greeting(name) {
-  if (name) return `Hi, ${name}`
+  if (name) return `مرحبًا يا ${name}`
   const h = new Date().getHours()
-  if (h < 12) return 'Good morning'
-  if (h < 18) return 'Good afternoon'
-  return 'Good evening'
+  if (h < 12) return 'صباح الخير'
+  if (h < 18) return 'مساء الخير'
+  return 'مساء الخير'
 }
 
 function timeRemaining(expiresAt) {
   const diff = Math.max(0, expiresAt - Date.now())
   const mins = Math.ceil(diff / 60000)
-  if (mins >= 60) return Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm'
-  return mins + 'm'
+  if (mins >= 60) return Math.floor(mins / 60) + ' س ' + (mins % 60) + ' د'
+  return mins + ' د'
 }
 
 function SummaryTile({ value, label, valueColor, onClick, disabled, colors, spacing, radius }) {
@@ -82,11 +82,39 @@ function formatClock(ms) {
 // "in 2h 15m" / "in 20m" / "in under a minute"
 function formatCountdown(ms) {
   const mins = Math.round((ms - Date.now()) / 60000)
-  if (mins < 1) return 'in under a minute'
-  if (mins < 60) return `in ${mins}m`
+  if (mins < 1) return 'خلال أقل من دقيقة'
+  if (mins < 60) return `خلال ${mins} د`
   const h = Math.floor(mins / 60)
   const m = mins % 60
-  return m === 0 ? `in ${h}h` : `in ${h}h ${m}m`
+  return m === 0 ? `خلال ${h} س` : `خلال ${h} س ${m} د`
+}
+
+const PROTECTION_TEXT = {
+  healthy: { text: 'الحماية تعمل', icon: 'Shield', tone: 'success' },
+  disabled: { text: 'الحماية مطفأة', icon: 'Warning', tone: 'error' },
+  degraded: { text: 'الحماية لا تعمل بالكامل', icon: 'Warning', tone: 'secondary' },
+  unknown: { text: 'حالة الحماية غير معروفة', icon: 'Shield', tone: 'muted' },
+}
+
+function StatusCard({ parentName, parentOnline, protection, colors, typography, spacing, radius }) {
+  const p = PROTECTION_TEXT[protection] || PROTECTION_TEXT.unknown
+  const toneColor = (t) => t === 'success' ? colors.success : t === 'error' ? colors.error : t === 'secondary' ? colors.secondary : colors.text.muted
+  const row = (icon, color, text) => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.sm}px`, padding: `${spacing.xs}px 0` }}>
+      <Icon name={icon} size={18} color={color} />
+      <span style={{ ...typography.body, color: colors.text.primary }}>{text}</span>
+    </div>
+  )
+  return (
+    <div data-tour-id="child-home-status" style={{
+      padding: `${spacing.md}px`, borderRadius: `${radius.md}px`,
+      backgroundColor: colors.surface.card, border: `1px solid ${colors.border}`,
+    }}>
+      {row('ShareNetwork', parentOnline ? colors.success : colors.text.muted,
+        parentOnline ? `متصل بـ${parentName || 'والدك'}` : `غير متصل بـ${parentName || 'والدك'} الآن`)}
+      {row(p.icon, toneColor(p.tone), p.text)}
+    </div>
+  )
 }
 
 function Section({ title, children, colors, typography, spacing }) {
@@ -117,10 +145,10 @@ function EmptyState({ children, colors, typography, spacing, radius }) {
 // child gets told when it starts (or when the current one lifts).
 function BedtimeSection({ nextSchedule, colors, typography, spacing, radius }) {
   return (
-    <Section title="Bedtime" colors={colors} typography={typography} spacing={spacing}>
+    <Section title="وقت النوم" colors={colors} typography={typography} spacing={spacing}>
       {!nextSchedule ? (
         <EmptyState colors={colors} typography={typography} spacing={spacing} radius={radius}>
-          No bedtime set
+          لا يوجد وقت نوم
         </EmptyState>
       ) : (
         <div style={{
@@ -132,8 +160,8 @@ function BedtimeSection({ nextSchedule, colors, typography, spacing, radius }) {
           <Icon name="Clock" size={18} color={nextSchedule.active ? colors.error : colors.text.secondary} />
           <div style={{ ...typography.caption, color: colors.text.primary }}>
             {nextSchedule.active
-              ? <>{nextSchedule.label} until <strong>{formatClock(nextSchedule.at)}</strong></>
-              : <>{nextSchedule.label} at <strong>{formatClock(nextSchedule.at)}</strong>{' '}
+              ? <>{nextSchedule.label} حتى <strong>{formatClock(nextSchedule.at)}</strong></>
+              : <>{nextSchedule.label} في <strong>{formatClock(nextSchedule.at)}</strong>{' '}
                   <span style={{ color: colors.text.secondary }}>({formatCountdown(nextSchedule.at)})</span></>}
           </div>
         </div>
@@ -145,24 +173,24 @@ function BedtimeSection({ nextSchedule, colors, typography, spacing, radius }) {
 // "Chrome", "Chrome and Firefox", "Chrome, Firefox and Signal"
 function joinNames(names) {
   if (names.length === 1) return names[0]
-  return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]
+  return names.slice(0, -1).join('، ') + ' و' + names[names.length - 1]
 }
 
 function formatBonus(seconds) {
   const mins = Math.round(seconds / 60)
-  if (mins >= 60 && mins % 60 === 0) return `${mins / 60}h`
-  if (mins >= 60) return `${Math.floor(mins / 60)}h ${mins % 60}m`
-  return `${mins}m`
+  if (mins >= 60 && mins % 60 === 0) return `${mins / 60} س`
+  if (mins >= 60) return `${Math.floor(mins / 60)} س ${mins % 60} د`
+  return `${mins} د`
 }
 
 // Per-app countdowns. Independent of the device-wide cap — a parent can limit
 // one app without setting any overall budget.
 function AppLimitsSection({ appLimits, colors, typography, spacing, radius }) {
   return (
-    <Section title="Time left per app" colors={colors} typography={typography} spacing={spacing}>
+    <Section title="الوقت المتبقي لكل تطبيق" colors={colors} typography={typography} spacing={spacing}>
       {appLimits.length === 0 ? (
         <EmptyState colors={colors} typography={typography} spacing={spacing} radius={radius}>
-          No app limits set
+          لا توجد حدود للتطبيقات
         </EmptyState>
       ) : appLimits.map((a) => (
         <div key={a.packageName} style={{
@@ -176,7 +204,7 @@ function AppLimitsSection({ appLimits, colors, typography, spacing, radius }) {
             ...typography.caption, fontWeight: '600',
             color: a.remainingSeconds === 0 ? colors.error : colors.primary,
           }}>
-            {a.remainingSeconds === 0 ? 'None left' : formatBonus(a.remainingSeconds) + ' left'}
+            {a.remainingSeconds === 0 ? 'انتهى' : 'متبقٍ ' + formatBonus(a.remainingSeconds)}
           </span>
         </div>
       ))}
@@ -201,7 +229,7 @@ function ScreenTimeSection({ hasLimit, pending, exemptAppNames, screenTime, onSu
     try {
       await window.callBare('time:request', {
         packageName: 'general',
-        appName: 'Screen time',
+        appName: 'وقت الشاشة',
         requestType: 'general_time',
         extraSeconds: minutes * 60,
       })
@@ -216,16 +244,16 @@ function ScreenTimeSection({ hasLimit, pending, exemptAppNames, screenTime, onSu
 
   if (!hasLimit) {
     return (
-      <Section title="Screen time" colors={colors} typography={typography} spacing={spacing}>
+      <Section title="وقت الشاشة" colors={colors} typography={typography} spacing={spacing}>
         <EmptyState colors={colors} typography={typography} spacing={spacing} radius={radius}>
-          No daily screen time limit set
+          لا يوجد حد يومي لوقت الشاشة
         </EmptyState>
       </Section>
     )
   }
 
   return (
-    <Section title="Screen time" colors={colors} typography={typography} spacing={spacing}>
+    <Section title="وقت الشاشة" colors={colors} typography={typography} spacing={spacing}>
       <div style={{
         textAlign: 'center', marginBottom: `${spacing.md}px`,
         padding: `${spacing.md}px`, borderRadius: `${radius.md}px`,
@@ -233,10 +261,10 @@ function ScreenTimeSection({ hasLimit, pending, exemptAppNames, screenTime, onSu
         border: `1px solid ${remaining === 0 ? colors.error : colors.border}`,
       }}>
         <div style={{ ...typography.display, color: remaining === 0 ? colors.error : colors.primary, fontWeight: '700' }}>
-          {remaining === null ? '--' : remaining === 0 ? 'No time left' : formatBonus(remaining)}
+          {remaining === null ? '--' : remaining === 0 ? 'انتهى الوقت' : formatBonus(remaining)}
         </div>
         <div style={{ ...typography.caption, color: colors.text.secondary, marginTop: `${spacing.xs}px` }}>
-          {remaining === 0 ? 'Your screen time is used up for today' : 'left today'}
+          {remaining === 0 ? 'انتهى وقت الشاشة لهذا اليوم' : 'متبقٍ اليوم'}
         </div>
         {bonusSeconds > 0 && (
           <div style={{ ...typography.caption, color: colors.primary, marginTop: `${spacing.xs}px` }}>
@@ -245,7 +273,7 @@ function ScreenTimeSection({ hasLimit, pending, exemptAppNames, screenTime, onSu
         )}
         {exemptAppNames.length > 0 && (
           <div style={{ ...typography.caption, color: colors.text.secondary, marginTop: `${spacing.xs}px` }}>
-            {joinNames(exemptAppNames)} {exemptAppNames.length === 1 ? "doesn't" : "don't"} use your screen time
+            {joinNames(exemptAppNames)} لا {exemptAppNames.length === 1 ? 'يُحتسب' : 'تُحتسب'} من وقت شاشتك
           </div>
         )}
       </div>
@@ -255,7 +283,7 @@ function ScreenTimeSection({ hasLimit, pending, exemptAppNames, screenTime, onSu
           padding: `${spacing.md}px`, borderRadius: `${radius.md}px`,
           backgroundColor: colors.surface.card, border: `1px solid ${colors.border}`,
         }}>
-          Waiting for your parent to answer your request for more time.
+          بانتظار رد والدك على طلب وقت إضافي.
         </div>
       ) : choosing ? (
         <div style={{ display: 'flex', gap: `${spacing.sm}px`, justifyContent: 'center' }}>
@@ -267,7 +295,7 @@ function ScreenTimeSection({ hasLimit, pending, exemptAppNames, screenTime, onSu
               onClick={() => { window.callBare('haptic:tap'); ask(m) }}
               style={{ flex: 1, padding: `${spacing.md}px` }}
             >
-              {m}m
+              {m} د
             </Button>
           ))}
           <Button
@@ -276,7 +304,7 @@ function ScreenTimeSection({ hasLimit, pending, exemptAppNames, screenTime, onSu
             onClick={() => { window.callBare('haptic:tap'); setChoosing(false) }}
             style={{ padding: `${spacing.md}px` }}
           >
-            Cancel
+            إلغاء
           </Button>
         </div>
       ) : (
@@ -285,7 +313,7 @@ function ScreenTimeSection({ hasLimit, pending, exemptAppNames, screenTime, onSu
           onClick={() => { window.callBare('haptic:tap'); setChoosing(true) }}
           style={{ width: '100%', padding: `${spacing.md}px` }}
         >
-          Ask for more screen time
+          اطلب وقت شاشة إضافي
         </Button>
       )}
     </Section>
@@ -338,12 +366,12 @@ export default function ChildHome({ openDetail }) {
     return unsub
   }, [openDetail])
 
-  if (!homeData) return <div style={{ padding: `${spacing.xl}px`, color: colors.text.muted }}>Loading...</div>
+  if (!homeData) return <div style={{ padding: `${spacing.xl}px`, color: colors.text.muted }}>جارٍ التحميل...</div>
 
   const detailTitle =
-    detail === 'blocked' ? 'Blocked apps' :
-    detail === 'pending' ? 'Awaiting approval' :
-    detail === 'requests' ? 'Your requests' : ''
+    detail === 'blocked' ? 'التطبيقات المحظورة' :
+    detail === 'pending' ? 'بانتظار الموافقة' :
+    detail === 'requests' ? 'طلباتك' : ''
 
   return (
     <div style={{ padding: `${spacing.xl}px`, paddingTop: `calc(${spacing.xl}px + env(safe-area-inset-top, 0px))` }}>
@@ -358,11 +386,11 @@ export default function ChildHome({ openDetail }) {
           <Icon name="LockSimple" size={20} color={colors.error} />
           <div style={{ flex: 1 }}>
             <div style={{ ...typography.body, fontWeight: '600', color: colors.error }}>
-              Device locked{homeData.parentName ? ` by ${homeData.parentName}` : ''}
+              الهاتف مقفل{homeData.parentName ? ` من ${homeData.parentName}` : ''}
             </div>
             {homeData.lockUntil > Date.now() ? (
               <div style={{ ...typography.caption, color: colors.text.secondary, marginTop: `${spacing.xs}px` }}>
-                Unlocks at {new Date(homeData.lockUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                يُفتح الساعة {new Date(homeData.lockUntil).toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' })}
               </div>
             ) : null}
             {homeData.lockMessage ? (
@@ -377,59 +405,36 @@ export default function ChildHome({ openDetail }) {
         {greeting(homeData.childName)}
       </h2>
 
-      {/* Summary row */}
-      <div data-tour-id="child-home-tiles" style={{ display: 'flex', gap: `${spacing.md}px` }}>
-        <SummaryTile
-          value={homeData.blockedCount}
-          label="Blocked"
-          valueColor={colors.error}
-          onClick={() => setDetail('blocked')}
-          disabled={homeData.blockedCount === 0}
-          colors={colors} spacing={spacing} radius={radius}
+      {/* Family Control: a minimal child screen. Connection and protection
+          are shown separately: connected does not mean protected. */}
+      <StatusCard
+        parentName={homeData.parentName}
+        parentOnline={homeData.parentOnline}
+        protection={homeData.protection}
+        colors={colors} typography={typography} spacing={spacing} radius={radius}
+      />
+
+      {homeData.hasScreenTimeLimit && (
+        <ScreenTimeSection
+          hasLimit={homeData.hasScreenTimeLimit}
+          pending={homeData.generalTimeRequestPending}
+          exemptAppNames={homeData.screenTimeExemptAppNames || []}
+          screenTime={status && status.screenTime}
+          onSubmitted={loadHomeData}
+          colors={colors} typography={typography} spacing={spacing} radius={radius}
         />
-        <SummaryTile
-          value={homeData.pendingCount}
-          label="Awaiting approval"
-          valueColor={colors.secondary}
-          onClick={() => setDetail('pending')}
-          disabled={homeData.pendingCount === 0}
-          colors={colors} spacing={spacing} radius={radius}
-        />
-        <SummaryTile
-          value={homeData.pendingRequests}
-          label="Pending requests"
-          valueColor={colors.primary}
-          onClick={() => setDetail('requests')}
-          /* Always open: answered requests (and a parent's note) live here too. */
-          colors={colors} spacing={spacing} radius={radius}
-        />
+      )}
+
+      <div style={{ display: 'flex', justifyContent: 'center', marginTop: `${spacing.xl}px` }}>
+        <Button variant="secondary" icon="ListBullets" onClick={() => { window.callBare('haptic:tap'); setDetail('requests') }}>
+          طلباتي{homeData.pendingRequests ? ` (${homeData.pendingRequests})` : ''}
+        </Button>
       </div>
-
-      {/* The three limit sections always render, saying so when nothing is set,
-          so the child sees a stable list instead of cards that come and go. */}
-      <ScreenTimeSection
-        hasLimit={homeData.hasScreenTimeLimit}
-        pending={homeData.generalTimeRequestPending}
-        exemptAppNames={homeData.screenTimeExemptAppNames || []}
-        screenTime={status && status.screenTime}
-        onSubmitted={loadHomeData}
-        colors={colors} typography={typography} spacing={spacing} radius={radius}
-      />
-
-      <BedtimeSection
-        nextSchedule={homeData.nextSchedule}
-        colors={colors} typography={typography} spacing={spacing} radius={radius}
-      />
-
-      <AppLimitsSection
-        appLimits={(status && status.appLimits) || []}
-        colors={colors} typography={typography} spacing={spacing} radius={radius}
-      />
 
       {/* Active overrides — conditional, unlike the sections above: it's a
           transient state, not a rule that can be "unset". */}
       {homeData.activeOverrides.length > 0 && (
-        <Section title="Active overrides" colors={colors} typography={typography} spacing={spacing}>
+        <Section title="سماح مؤقت نشط" colors={colors} typography={typography} spacing={spacing}>
           {homeData.activeOverrides.map((o, i) => (
             <div key={i} style={{
               display: 'flex',
@@ -444,7 +449,7 @@ export default function ChildHome({ openDetail }) {
               <div>
                 <div style={{ fontWeight: '600', fontSize: '14px', color: colors.text.primary }}>{o.appName}</div>
                 <div style={{ fontSize: '12px', color: colors.text.muted, marginTop: '2px' }}>
-                  {o.source === 'parent-approved' ? 'Granted by parent' : 'PIN override'}
+                  {o.source === 'parent-approved' ? 'من والدك' : 'بالرمز'}
                 </div>
               </div>
               <div style={{ fontSize: '13px', fontWeight: '600', color: colors.primary }}>{timeRemaining(o.expiresAt)} left</div>
@@ -455,10 +460,10 @@ export default function ChildHome({ openDetail }) {
 
       <Modal visible={!!detail} onClose={() => setDetail(null)} title={detailTitle}>
         {detail === 'blocked' && (
-          <AppList items={homeData.blockedApps} emptyText="No blocked apps." colors={colors} typography={typography} spacing={spacing} radius={radius} />
+          <AppList items={homeData.blockedApps} emptyText="لا توجد تطبيقات محظورة." colors={colors} typography={typography} spacing={spacing} radius={radius} />
         )}
         {detail === 'pending' && (
-          <AppList items={homeData.pendingApps} emptyText="Nothing awaiting approval." colors={colors} typography={typography} spacing={spacing} radius={radius} />
+          <AppList items={homeData.pendingApps} emptyText="لا شيء بانتظار الموافقة." colors={colors} typography={typography} spacing={spacing} radius={radius} />
         )}
         {detail === 'requests' && (
           <ChildRequests embedded />

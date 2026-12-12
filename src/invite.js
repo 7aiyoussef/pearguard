@@ -53,6 +53,8 @@ function encodeInvite (payload) {
   // Only include role field for non-default (child-hosted) invites so legacy
   // parent-hosted invite payloads remain byte-identical to prior versions.
   if (role === 'c') obj.r = 'c'
+  // Single-use pairing secret (src/pairing.js). Required by acceptInvite.
+  if (payload.pairingSecret) obj.s = payload.pairingSecret
   return toBase64url(JSON.stringify(obj))
 }
 
@@ -90,6 +92,12 @@ function decodeInvite (encoded) {
     return { ok: false, error: 'invalid swarmTopic' }
   }
   const result = { ok: true, role, hostPublicKey, swarmTopic }
+  if (payload.s !== undefined) {
+    if (typeof payload.s !== 'string' || !HEX_64.test(payload.s)) {
+      return { ok: false, error: 'invalid pairing secret' }
+    }
+    result.pairingSecret = payload.s.toLowerCase()
+  }
   if (role === 'c') {
     result.childPublicKey = hostPublicKey
   } else {

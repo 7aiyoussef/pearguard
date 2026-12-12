@@ -1,4 +1,0 @@
-## What's Changed
-
-Bug Fixes
-  - Child devices without a camera can now finish setup. On the last setup step, tap "No camera? Show a code for your parent to scan" and the parent scans the code from their phone. You can also share a pairing link instead.

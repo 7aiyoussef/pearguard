@@ -26,7 +26,7 @@ beforeEach(() => {
 
 test('renders "Loading..." initially', () => {
   render(<ChildHome />)
-  expect(screen.getByText('Loading...')).toBeInTheDocument()
+  expect(screen.getByText('جارٍ التحميل...')).toBeInTheDocument()
 })
 
 test('shows greeting after data loads', async () => {
@@ -42,9 +42,10 @@ test('shows greeting after data loads', async () => {
   })
   render(<ChildHome />)
   await waitFor(() => {
-    expect(screen.getByText('Hi, Alex')).toBeInTheDocument()
+    expect(screen.getByText('مرحبًا يا Alex')).toBeInTheDocument()
   })
-  expect(screen.getByText('2')).toBeInTheDocument()
+  // Family Control: the request count sits on the single "my requests" button.
+  expect(screen.getByText('طلباتي (3)')).toBeInTheDocument()
 })
 
 test('shows LockOverlay when locked', async () => {
@@ -60,7 +61,7 @@ test('shows LockOverlay when locked', async () => {
   })
   render(<ChildHome />)
   await waitFor(() => {
-    expect(screen.getByText(/Device locked by Mom/)).toBeInTheDocument()
+    expect(screen.getByText(/الهاتف مقفل من Mom/)).toBeInTheDocument()
   })
 })
 
@@ -74,20 +75,25 @@ test('subscribes to bare events', async () => {
   })
 })
 
-test('shows the next bedtime with its time and countdown', async () => {
+test('shows connection and protection separately', async () => {
   window.callBare.mockResolvedValue({
-    blockedCount: 0,
-    pendingCount: 0,
-    pendingRequests: 0,
-    activeOverrides: [],
-    hasPolicy: true,
-    locked: false,
-    parentName: null,
-    childName: 'Alex',
-    nextSchedule: { label: 'Bedtime', at: Date.now() + 2 * 60 * 60 * 1000, active: false },
+    blockedCount: 0, pendingCount: 0, pendingRequests: 0, activeOverrides: [],
+    hasPolicy: true, locked: false, parentName: 'Mom', childName: 'Alex',
+    parentOnline: true, protection: 'disabled',
   })
   render(<ChildHome />)
-  await waitFor(() => {
-    expect(screen.getByText(/in 2h/)).toBeInTheDocument()
+  expect(await screen.findByText('متصل بـMom')).toBeInTheDocument()
+  expect(screen.getByText('الحماية مطفأة')).toBeInTheDocument()
+})
+
+test('offline and unknown are said plainly, never as protected', async () => {
+  window.callBare.mockResolvedValue({
+    blockedCount: 0, pendingCount: 0, pendingRequests: 0, activeOverrides: [],
+    hasPolicy: true, locked: false, parentName: 'Mom', childName: 'Alex',
+    parentOnline: false,
   })
+  render(<ChildHome />)
+  expect(await screen.findByText('غير متصل بـMom الآن')).toBeInTheDocument()
+  expect(screen.getByText('حالة الحماية غير معروفة')).toBeInTheDocument()
+  expect(screen.queryByText('الحماية تعمل')).not.toBeInTheDocument()
 })

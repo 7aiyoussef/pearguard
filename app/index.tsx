@@ -8,7 +8,7 @@
 //   4. Handle deep links (pearguard://) and forward to join.tsx
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { View, StyleSheet, Platform, DeviceEventEmitter, NativeModules, NativeEventEmitter, PermissionsAndroid, StatusBar, Share, Modal, Text, TouchableOpacity, AppState, BackHandler } from 'react-native'
+import { View, StyleSheet, Platform, DeviceEventEmitter, NativeModules, NativeEventEmitter, PermissionsAndroid, StatusBar, Share, AppState, BackHandler } from 'react-native'
 import { WebView } from 'react-native-webview'
 import { Worklet } from 'react-native-bare-kit'
 import b4a from 'b4a'
@@ -20,7 +20,7 @@ import * as Sharing from 'expo-sharing'
 import { useRouter } from 'expo-router'
 import * as Linking from 'expo-linking'
 import { setBareCaller } from './setup'
-import { CameraView, useCameraPermissions } from 'expo-camera'
+import ScannerModal from './QrScannerModal'
 import Constants from 'expo-constants'
 // Shared with the worklet so parent-facing bypass wording stays truthful:
 // some reasons are tampering, others are PearGuard's own limitation.
@@ -28,6 +28,7 @@ import { describeBypassReason } from '../src/bypass-reasons'
 // Bounded seq-keyed buffer of recent Bare→WebView events, replayed on every
 // WebView (re)load so a reloaded context catches up on events it missed.
 import { ReplayBuffer } from '../src/webview-replay'
+import { isInviteLink } from '../src/shell/systemLink'
 // Diagnostic log for the intermittent background-return WebView freeze.
 
 const isAndroid = Platform.OS === 'android'
@@ -143,10 +144,10 @@ let _heartbeatTimer: ReturnType<typeof setInterval> | null = null
 
 // Notification deep links (alerts, child-requests) are now intercepted by
 // MainActivity.interceptNotificationDeepLink() and stored in SharedPreferences.
-// Only invite join links still arrive via Linking (they use a separate Expo Router route).
-// A join link opened while the app is running reaches us twice: once via the OS
-// Linking 'url' event, and once via join.tsx re-emitting 'pearguardLink'. Dedup by
-// invite token within a short window so acceptInvite runs only once.
+// Only invite links (join, coparent) still arrive via Linking. They can also
+// arrive via join.tsx or coparent.tsx re-emitting 'pearguardLink' on a cold
+// start. Dedup by invite token within a short window so the same link never
+// runs acceptInvite twice.
 let _lastInviteToken: string | null = null
 let _lastInviteAt = 0
 function handleInviteUrl (url: string) {
@@ -163,8 +164,13 @@ function handleInviteUrl (url: string) {
   else _pendingInviteUrl = url  // worklet not ready (cold start) — sent from the ready handler
 }
 
+// Warm links only: app/+native-intent.tsx stops expo-router from navigating
+// to join.tsx or coparent.tsx while the app runs (that remount reloads the
+// WebView), so this listener is the only thing that sees them. It takes every
+// link kind in app.json's intent filters, coparent included, and hands them to
+// acceptInvite the same way coparent.tsx does.
 Linking.addEventListener('url', ({ url }) => {
-  if (url && url.startsWith('pear://pearguard/join')) {
+  if (isInviteLink(url)) {
     console.log('[RN] invite URL (module-level Linking):', url)
     handleInviteUrl(url)
   }
@@ -192,19 +198,21 @@ function sendToWorklet (msg: object, pendingId?: number) {
 
 async function pushHeartbeatDataOnce () {
   try {
-    const [usageList, currentAppPackage, screenTime, appLimits] = await Promise.all([
+    const [usageList, currentAppPackage, screenTime, appLimits, protection] = await Promise.all([
       NativeModules.UsageStatsModule?.getDailyUsageAllEvents?.(),
       NativeModules.UsageStatsModule?.getLastForegroundPackage?.(),
       // Enforced budget (#179). Distinct from the raw sum below, which counts
       // PearGuard, phone/messaging and screen-time-exempt apps.
       NativeModules.UsageStatsModule?.getScreenTimeStatus?.().catch(() => null),
       NativeModules.UsageStatsModule?.getAppLimitStatus?.().catch(() => null),
+      // Family Control: protection health, separate from connection status.
+      NativeModules.UsageStatsModule?.getProtectionHealth?.().catch(() => null),
     ])
     const usage: { packageName: string; appName: string; secondsToday: number }[] = usageList || []
     const todayScreenTimeSeconds = usage.reduce((sum, a) => sum + (a.secondsToday || 0), 0)
     const foregroundEntry = currentAppPackage ? usage.find((a) => a.packageName === currentAppPackage) : null
     const currentApp = foregroundEntry ? foregroundEntry.appName : null
-    sendToWorklet({ method: 'heartbeat:updateData', args: { currentApp, currentAppPackage: currentAppPackage || null, todayScreenTimeSeconds, screenTime: screenTime || null, appLimits: appLimits || null } })
+    sendToWorklet({ method: 'heartbeat:updateData', args: { currentApp, currentAppPackage: currentAppPackage || null, todayScreenTimeSeconds, screenTime: screenTime || null, appLimits: appLimits || null, protection: protection || null } })
   } catch (e) {
     console.warn('[PearGuard] heartbeat data push failed:', e)
   }
@@ -267,10 +275,30 @@ function consumePendingNavigation (): Promise<void> {
 
 // ── HTML builder ──────────────────────────────────────────────────────────────
 
+// Family Control: the worklet seals the identity secret with a key kept wrapped
+// by the Android Keystore. Fetched once per app start; on any failure the init
+// still goes ahead (without a key), and the worklet never overwrites a sealed
+// identity it cannot open.
+let _storageKeyPromise: Promise<{ key?: string; error?: string }> | null = null
+function getStorageKey (): Promise<{ key?: string; error?: string }> {
+  if (!_storageKeyPromise) {
+    const fn = Platform.OS === 'android' ? NativeModules.UsageStatsModule?.getStorageKey : null
+    _storageKeyPromise = fn
+      ? Promise.resolve(fn()).then((r: any) => r || { error: 'native_error' }).catch(() => ({ error: 'native_error' }))
+      : Promise.resolve({ error: 'unsupported' })
+  }
+  return _storageKeyPromise
+}
+function sendInit (dataDir: string) {
+  getStorageKey().then(({ key, error }) => {
+    sendToWorklet({ method: 'init', dataDir, debug: __DEV__, storageKey: key || null, storageKeyError: error || null })
+  })
+}
+
 function buildHtml (appBundleJs: string): string {
   return [
     '<!DOCTYPE html>',
-    '<html lang="en">',
+    '<html lang="ar" dir="rtl">',
     '<head>',
     '<meta charset="UTF-8" />',
     '<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover" />',
@@ -288,69 +316,6 @@ function buildHtml (appBundleJs: string): string {
     '</html>',
   ].join('\n')
 }
-
-// ── Scanner modal ──────────────────────────────────────────────────────────────
-
-function ScannerModal ({
-  visible,
-  onScanned,
-  onCancel,
-  onPermissionDenied,
-}: {
-  visible: boolean
-  onScanned: (url: string) => void
-  onCancel: () => void
-  onPermissionDenied: () => void
-}) {
-  const [permission, requestPermission] = useCameraPermissions()
-  const scanned = useRef(false)
-
-  useEffect(() => {
-    if (!visible) { scanned.current = false; return }
-    if (!permission?.granted) {
-      requestPermission().then(result => {
-        if (!result.granted) onPermissionDenied()
-      })
-    }
-  }, [visible, permission, requestPermission, onPermissionDenied])
-
-  function handleBarcode (result: any) {
-    if (scanned.current) return
-    scanned.current = true
-    onScanned(result.data)
-  }
-
-  return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onCancel}>
-      {permission?.granted ? (
-        <View style={{ flex: 1 }}>
-          <CameraView
-            style={StyleSheet.absoluteFill}
-            facing="back"
-            onBarcodeScanned={handleBarcode}
-            barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-          />
-          <View style={scannerStyles.overlay} pointerEvents="box-none">
-            <TouchableOpacity style={scannerStyles.cancelBtn} onPress={onCancel}>
-              <Text style={scannerStyles.cancelText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      ) : (
-        <View style={scannerStyles.waiting}>
-          <Text style={{ color: '#fff' }}>Requesting camera permission…</Text>
-        </View>
-      )}
-    </Modal>
-  )
-}
-
-const scannerStyles = StyleSheet.create({
-  overlay:    { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end', padding: 32 },
-  cancelBtn:  { backgroundColor: 'rgba(0,0,0,0.65)', padding: 16, borderRadius: 8, alignItems: 'center' },
-  cancelText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  waiting:    { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#111' },
-})
 
 function showNotification(title: string, body: string, childPublicKey?: string, tab?: string) {
   if (isAndroid) return
@@ -470,7 +435,7 @@ export default function Root () {
               const path = await NativeModules.PearGuardDownloads.saveToDownloads(
                 filename, content, mimeType || 'application/json'
               )
-              NativeModules.PearGuardDownloads.showToast('Saved to ' + path, true)
+              NativeModules.PearGuardDownloads.showToast('حُفظ في ' + path, true)
               webViewRef.current?.injectJavaScript(
                 'window.__pearResponse(' + msg.id + ', ' + JSON.stringify({ ok: true, path }) + ');true;'
               )
@@ -917,16 +882,13 @@ export default function Root () {
       // but the event handlers from the old mount are stale — set dbReady directly here).
       if (_workletStarted && _worklet) {
         setDbReady(true)
-        sendToWorklet({ method: 'init', dataDir, debug: __DEV__ })
+        sendInit(dataDir)
         return
       }
 
       // Load and start the Bare worklet
-      const bareModule = isAndroid
-        ? require('../assets/bare-universal.bundle')
-        : (Constants.isDevice
-            ? require('../assets/bare-ios.bundle')
-            : require('../assets/bare-ios-sim.bundle'))
+      // Android only (Family Control).
+      const bareModule = require('../assets/bare-universal.bundle')
       const bundleAsset = Asset.fromModule(bareModule)
       await bundleAsset.downloadAsync()
       const source = await fetch(bundleAsset.localUri!).then(r => r.text())
@@ -1004,12 +966,12 @@ export default function Root () {
               // Show a notification on the parent device when a child sends a time request
               if (msg.event === 'time:request:received') {
                 const { id: requestId, childDisplayName, appName, packageName, childPublicKey } = msg.data ?? {}
-                const childLabel = childDisplayName || 'Your child'
-                const appLabel = appName || packageName || 'an app'
+                const childLabel = childDisplayName || 'طفلك'
+                const appLabel = appName || packageName || 'تطبيق'
                 if (isAndroid) {
                   NativeModules.UsageStatsModule?.showTimeRequestNotification?.(childLabel, appLabel, childPublicKey || '')
                 } else {
-                  showNotification(childLabel + ' wants more time', appLabel, childPublicKey, 'activity')
+                  showNotification(childLabel + ' يريد وقتًا إضافيًا', appLabel, childPublicKey, 'activity')
                 }
                 // Mark notified so reconnect backfill doesn't re-fire this notification
                 if (requestId) sendToWorklet({ method: 'request:markNotified', args: { requestId } })
@@ -1020,7 +982,7 @@ export default function Root () {
               if (msg.event === 'request:updated' && _mode === 'child') {
                 const { appName, packageName, status, note, notified } = msg.data ?? {}
                 if ((status === 'approved' || status === 'denied') && !notified) {
-                  const label = appName || packageName || 'an app'
+                  const label = appName || packageName || 'تطبيق'
                   NativeModules.UsageStatsModule?.showDecisionNotification?.(label, status, note || null)
                 }
               }
@@ -1031,7 +993,7 @@ export default function Root () {
               // accusation. See src/bypass-reasons.js.
               if (msg.event === 'alert:bypass') {
                 const { childPublicKey, childDisplayName, reason } = msg.data ?? {}
-                const childName = childDisplayName || 'Your child'
+                const childName = childDisplayName || 'طفلك'
                 const { title, body } = describeBypassReason(reason, childName)
                 if (isAndroid) {
                   NativeModules.UsageStatsModule?.showBypassAlertNotification?.(title, body, childPublicKey || '')
@@ -1041,9 +1003,19 @@ export default function Root () {
               }
               // A grant the child's phone never picked up was cancelled; say so
               // rather than let it vanish from the Apps tab.
+              // Family Control: protection changed, or the child phone went quiet.
+              if (msg.event === 'alert:protection' || msg.event === 'alert:unreachable') {
+                const { childPublicKey, appDisplayName, body } = msg.data ?? {}
+                const title = appDisplayName || 'Family Control'
+                if (isAndroid) {
+                  NativeModules.UsageStatsModule?.showBypassAlertNotification?.(title, body || '', childPublicKey || '')
+                } else {
+                  showNotification(title, body || '', childPublicKey, 'activity')
+                }
+              }
               if (msg.event === 'alert:grant_undelivered') {
                 const { childPublicKey, appDisplayName, body } = msg.data ?? {}
-                const title = appDisplayName || 'Time not delivered'
+                const title = appDisplayName || 'لم يصل الوقت'
                 if (isAndroid) {
                   NativeModules.UsageStatsModule?.showBypassAlertNotification?.(title, body || '', childPublicKey || '')
                 } else {
@@ -1053,27 +1025,27 @@ export default function Root () {
               // Show a notification on the parent device when a child uses the PIN override
               if (msg.event === 'alert:pin_override') {
                 const { childPublicKey, childDisplayName, appDisplayName } = msg.data ?? {}
-                const childName = childDisplayName || 'Your child'
-                const appLabel = appDisplayName || 'an app'
+                const childName = childDisplayName || 'طفلك'
+                const appLabel = appDisplayName || 'تطبيق'
                 if (isAndroid) {
                   NativeModules.UsageStatsModule?.showPinOverrideNotification?.(childName, appLabel, childPublicKey || '')
                 } else {
-                  showNotification('PIN Override', childName + ' used PIN to open ' + appLabel, childPublicKey, 'activity')
+                  showNotification('سماح بالرمز', childName + ' استخدم الرمز لفتح ' + appLabel, childPublicKey, 'activity')
                 }
               }
               // Notify the parent when a child hits a PIN lockout from repeated wrong guesses
               if (msg.event === 'alert:pin_failure') {
                 const { childPublicKey, childDisplayName, appDisplayName, failCount, lockoutMs } = msg.data ?? {}
-                const childName = childDisplayName || 'Your child'
-                const attempts = failCount ? failCount + ' wrong attempts' : 'Repeated wrong attempts'
-                const onApp = appDisplayName ? ' on ' + appDisplayName : ''
+                const childName = childDisplayName || 'طفلك'
+                const attempts = failCount ? failCount + ' محاولات خاطئة' : 'محاولات خاطئة متكررة'
+                const onApp = appDisplayName ? ' على ' + appDisplayName : ''
                 const lockMin = lockoutMs ? Math.max(1, Math.round(lockoutMs / 60000)) : 0
-                const lockedFor = lockMin ? ' Locked ' + lockMin + ' min.' : ''
+                const lockedFor = lockMin ? ' قُفل ' + lockMin + ' دقيقة.' : ''
                 const detail = attempts + onApp + '.' + lockedFor
                 if (isAndroid) {
                   NativeModules.UsageStatsModule?.showPinFailureNotification?.(childName, detail, childPublicKey || '')
                 } else {
-                  showNotification(childName + ' is guessing the PIN', detail, childPublicKey, 'activity')
+                  showNotification(childName + ' يحاول تخمين الرمز', detail, childPublicKey, 'activity')
                 }
               }
               // Notify about app installs — behaviour differs by mode:
@@ -1081,7 +1053,7 @@ export default function Root () {
               // Child: show "You installed a new app" notification (no childDisplayName = local event)
               if (msg.event === 'app:installed') {
                 const { childPublicKey, childDisplayName, appName, packageName, autoApproved } = msg.data ?? {}
-                const appLabel = appName || packageName || 'an app'
+                const appLabel = appName || packageName || 'تطبيق'
                 if (childDisplayName) {
                   // Parent device — message arrived from child over P2P
                   if (isAndroid) {
@@ -1090,8 +1062,8 @@ export default function Root () {
                     // Nothing to decide: the parent's auto-approve setting already
                     // allowed it. Land on the Apps tab so they can still block it.
                     showNotification(
-                      'New App Installed',
-                      childDisplayName + ' installed ' + appLabel + ' - allowed automatically',
+                      'تطبيق جديد',
+                      childDisplayName + ' ثبّت ' + appLabel + ' - سُمح به تلقائيًا',
                       childPublicKey,
                       'apps',
                     )
@@ -1100,8 +1072,8 @@ export default function Root () {
                     // install now is. Without the tab the parent lands on the dashboard
                     // and has to go looking for the decision we just told them to make.
                     showNotification(
-                      'New App Installed',
-                      childDisplayName + ' installed ' + appLabel + ' — approve or deny?',
+                      'تطبيق جديد',
+                      childDisplayName + ' ثبّت ' + appLabel + ' - هل توافق؟',
                       childPublicKey,
                       'activity',
                     )
@@ -1114,13 +1086,13 @@ export default function Root () {
               // Notify about app uninstalls — same mode-split pattern
               if (msg.event === 'app:uninstalled') {
                 const { childPublicKey, childDisplayName, appName, packageName } = msg.data ?? {}
-                const appLabel = appName || packageName || 'an app'
+                const appLabel = appName || packageName || 'تطبيق'
                 if (childDisplayName) {
                   // Parent device — message arrived from child over P2P
                   if (isAndroid) {
                     NativeModules.UsageStatsModule?.showAppUninstalledNotification?.(childDisplayName, appLabel, childPublicKey || '')
                   } else {
-                    showNotification('App Removed', childDisplayName + ' uninstalled ' + appLabel, childPublicKey)
+                    showNotification('حُذف تطبيق', childDisplayName + ' حذف ' + appLabel, childPublicKey)
                   }
                 } else if (_mode === 'child' && isAndroid) {
                   // Child device — local uninstall event
@@ -1151,6 +1123,25 @@ export default function Root () {
                 PearGuardBGSync?.completeBGSync?.(true)
               }
               ;(_eventHandlers.get(msg.event) ?? []).forEach(fn => fn(msg.data))
+            } else if (msg.method === 'native:applyPolicy') {
+              // Family Control: apply, then report the native outcome back to the
+              // worklet, which acknowledges Applied / Degraded / Failed to the parent.
+              const { json, version, hash } = msg.args || {}
+              const report = (result: any) => sendToWorklet({ method: 'native:policyResult', args: { version, hash, ...result } })
+              const applyFn = NativeModules.UsageStatsModule?.applyPolicy
+              if (!applyFn) {
+                report({ ok: false, error: 'native_unavailable' })
+              } else {
+                Promise.resolve(applyFn(json, version, hash))
+                  .then((r: any) => report(r || { ok: false, error: 'native_error' }))
+                  .catch(() => report({ ok: false, error: 'native_error' }))
+              }
+              try {
+                const apps: Record<string, { status: string }> = JSON.parse(json)?.apps ?? {}
+                for (const [pkg, appData] of Object.entries(apps)) {
+                  if (appData.status === 'allowed') NativeModules.UsageStatsModule?.dismissOverlayForPackage?.(pkg)
+                }
+              } catch (_) {}
             } else if (msg.method === 'native:setPolicy') {
               // Write policy to SharedPreferences so native enforcement modules can read it
               NativeModules.UsageStatsModule?.setPolicy(msg.args.json)
@@ -1203,7 +1194,7 @@ export default function Root () {
       }
 
       // When bare.js loads, it emits 'bareReady' — then we call init
-      onEvent('bareReady', () => sendToWorklet({ method: 'init', dataDir, debug: __DEV__ }))
+      onEvent('bareReady', () => sendInit(dataDir))
 
       // When init completes, bare emits 'ready' — dispatch is now initialized.
       // Handshake done: cancel the watchdog and reset its respawn budget so a
@@ -1334,7 +1325,7 @@ export default function Root () {
         _handshakeTimer = setTimeout(() => {
           if (_dbReady) return
           console.warn('[RN] handshake watchdog: no ready after', HANDSHAKE_TIMEOUT_MS, 'ms — re-sending init')
-          sendToWorklet({ method: 'init', dataDir, debug: __DEV__ })
+          sendInit(dataDir)
           _handshakeTimer = setTimeout(() => {
             if (_dbReady) return
             if (_handshakeRespawns >= MAX_HANDSHAKE_RESPAWNS) {
@@ -1487,7 +1478,7 @@ export default function Root () {
         visible={showScanner}
         onScanned={(url) => scanResolve.current?.(url)}
         onCancel={() => scanReject.current?.('cancelled')}
-        onPermissionDenied={() => scanReject.current?.('Camera permission denied. Please enable in Settings.')}
+        onPermissionDenied={() => scanReject.current?.('رُفض إذن الكاميرا. فعّله من الإعدادات.')}
       />
     </View>
   )

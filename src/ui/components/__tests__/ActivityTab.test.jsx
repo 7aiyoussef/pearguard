@@ -41,8 +41,8 @@ beforeEach(() => mockBare());
 test('a capability failure is not badged as a bypass attempt', async () => {
   render(<ActivityTab childPublicKey="pk1" />);
   await waitFor(() => {
-    expect(screen.getByText('Protection Off')).toBeInTheDocument();
-    expect(screen.getByText('Bypass Attempt')).toBeInTheDocument();
+    expect(screen.getByText('الحماية مطفأة')).toBeInTheDocument();
+    expect(screen.getByText('محاولة تجاوز')).toBeInTheDocument();
   });
 });
 
@@ -50,7 +50,7 @@ test('dismissing a row removes it and tells bare which one', async () => {
   render(<ActivityTab childPublicKey="pk1" />);
   await waitFor(() => expect(screen.getByText("Action needed on Ben's PC")).toBeInTheDocument());
 
-  fireEvent.click(screen.getByLabelText('Dismiss Protection Off'));
+  fireEvent.click(screen.getByLabelText('إخفاء الحماية مطفأة'));
 
   await waitFor(() => {
     expect(screen.queryByText("Action needed on Ben's PC")).not.toBeInTheDocument();
@@ -66,21 +66,21 @@ test('dismissing a row removes it and tells bare which one', async () => {
 // child waits forever.
 test('a pending request has no dismiss button', async () => {
   render(<ActivityTab childPublicKey="pk1" />);
-  await waitFor(() => expect(screen.getByText('Pending Requests')).toBeInTheDocument());
-  expect(screen.queryByLabelText('Dismiss Time Request')).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText('طلبات بانتظار ردك')).toBeInTheDocument());
+  expect(screen.queryByLabelText('إخفاء طلب وقت')).not.toBeInTheDocument();
 });
 
 test('Clear asks first, and says pending requests are kept', async () => {
   render(<ActivityTab childPublicKey="pk1" />);
-  await waitFor(() => expect(screen.getByLabelText('Clear activity log')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByLabelText('مسح السجل')).toBeInTheDocument());
 
-  fireEvent.click(screen.getByLabelText('Clear activity log'));
+  fireEvent.click(screen.getByLabelText('مسح السجل'));
 
   // Confirmation, not immediate destruction.
-  expect(screen.getByText(/Pending requests are kept/i)).toBeInTheDocument();
+  expect(screen.getByText(/الطلبات المنتظرة تبقى/i)).toBeInTheDocument();
   expect(window.callBare).not.toHaveBeenCalledWith('alerts:clear', expect.anything());
 
-  fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+  fireEvent.click(screen.getByRole('button', { name: 'مسح' }));
   await waitFor(() => {
     expect(window.callBare).toHaveBeenCalledWith('alerts:clear', { childPublicKey: 'pk1' });
   });
@@ -88,12 +88,12 @@ test('Clear asks first, and says pending requests are kept', async () => {
 
 test('Clear can be backed out of', async () => {
   render(<ActivityTab childPublicKey="pk1" />);
-  await waitFor(() => expect(screen.getByLabelText('Clear activity log')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByLabelText('مسح السجل')).toBeInTheDocument());
 
-  fireEvent.click(screen.getByLabelText('Clear activity log'));
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(screen.getByLabelText('مسح السجل'));
+  fireEvent.click(screen.getByRole('button', { name: 'إلغاء' }));
 
-  expect(screen.queryByText(/Pending requests are kept/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/الطلبات المنتظرة تبقى/i)).not.toBeInTheDocument();
   expect(window.callBare).not.toHaveBeenCalledWith('alerts:clear', expect.anything());
 });
 
@@ -101,8 +101,8 @@ test('Clear can be backed out of', async () => {
 test('no Clear button when there is no alert history', async () => {
   mockBare([MOCK_ACTIVITY[3]]);  // pending request only
   render(<ActivityTab childPublicKey="pk1" />);
-  await waitFor(() => expect(screen.getByText('Pending Requests')).toBeInTheDocument());
-  expect(screen.queryByLabelText('Clear activity log')).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText('طلبات بانتظار ردك')).toBeInTheDocument());
+  expect(screen.queryByLabelText('مسح السجل')).not.toBeInTheDocument();
 });
 
 // --- a newly installed app is an inbox item, not a "Time Request" ------------
@@ -118,13 +118,13 @@ test('a newly installed app shows as an approve/deny card, badged as a new app',
   mockBare([INSTALL_REQUEST]);
   render(<ActivityTab childPublicKey="pk1" />);
 
-  await waitFor(() => expect(screen.getByText('Pending Requests')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('طلبات بانتظار ردك')).toBeInTheDocument());
   expect(screen.getByText('Minecraft')).toBeInTheDocument();
   // NOT "Time Request" — the child never asked for extra screen time.
-  expect(screen.getByText('New App')).toBeInTheDocument();
-  expect(screen.queryByText('Time Request')).not.toBeInTheDocument();
+  expect(screen.getByText('تطبيق جديد')).toBeInTheDocument();
+  expect(screen.queryByText('طلب وقت')).not.toBeInTheDocument();
   // Says why it is being asked, without implying the child begged for the app.
-  expect(screen.getByText(/just installed, not yet approved/i)).toBeInTheDocument();
+  expect(screen.getByText(/ثُبّت للتو ولم تتم الموافقة عليه/i)).toBeInTheDocument();
 });
 
 test('approving a new app calls app:decide for that package', async () => {
@@ -132,7 +132,7 @@ test('approving a new app calls app:decide for that package', async () => {
   render(<ActivityTab childPublicKey="pk1" />);
   await waitFor(() => expect(screen.getByText('Minecraft')).toBeInTheDocument());
 
-  fireEvent.click(screen.getByRole('button', { name: /Approve request for com.mojang/i }));
+  fireEvent.click(screen.getByRole('button', { name: /الموافقة على طلب com.mojang/i }));
 
   await waitFor(() => {
     expect(window.callBare).toHaveBeenCalledWith(
@@ -147,7 +147,7 @@ test('denying a new app blocks it rather than granting time', async () => {
   render(<ActivityTab childPublicKey="pk1" />);
   await waitFor(() => expect(screen.getByText('Minecraft')).toBeInTheDocument());
 
-  fireEvent.click(screen.getByRole('button', { name: /Deny request for com.mojang/i }));
+  fireEvent.click(screen.getByRole('button', { name: /رفض طلب com.mojang/i }));
 
   await waitFor(() => {
     expect(window.callBare).toHaveBeenCalledWith(
@@ -165,8 +165,8 @@ test('an app the child asked for is badged as a request, not an install', async 
   mockBare([{ ...INSTALL_REQUEST, id: 'req:1', origin: undefined }]);
   render(<ActivityTab childPublicKey="pk1" />);
 
-  await waitFor(() => expect(screen.getByText('App Request')).toBeInTheDocument());
-  expect(screen.queryByText(/just installed/i)).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText('طلب تطبيق')).toBeInTheDocument());
+  expect(screen.queryByText(/ثُبّت للتو/i)).not.toBeInTheDocument();
 });
 
 // ── Deny with a note ─────────────────────────────────────────────────────────
@@ -179,10 +179,10 @@ const EXTRA_TIME = {
 test('Deny asks about a note first, and sends none when it is left empty', async () => {
   mockBare([EXTRA_TIME]);
   render(<ActivityTab childPublicKey="pk1" />);
-  fireEvent.click(await screen.findByLabelText('Deny request for com.google.android.youtube'));
-  expect(screen.getByText('Add a note to this denial?')).toBeInTheDocument();
+  fireEvent.click(await screen.findByLabelText('رفض طلب com.google.android.youtube'));
+  expect(screen.getByText('إضافة ملاحظة إلى الرفض؟')).toBeInTheDocument();
   expect(window.callBare).not.toHaveBeenCalledWith('time:deny', expect.anything());
-  fireEvent.click(screen.getByLabelText('Confirm deny'));
+  fireEvent.click(screen.getByLabelText('تأكيد الرفض'));
   await waitFor(() => expect(window.callBare).toHaveBeenCalledWith('time:deny', {
     childPublicKey: 'pk1', requestId: 'req-time', packageName: 'com.google.android.youtube', appName: 'YouTube',
   }));
@@ -191,9 +191,9 @@ test('Deny asks about a note first, and sends none when it is left empty', async
 test('a note added before Deny goes to the child with it', async () => {
   mockBare([EXTRA_TIME]);
   render(<ActivityTab childPublicKey="pk1" />);
-  fireEvent.click(await screen.findByLabelText('Deny request for com.google.android.youtube'));
-  fireEvent.change(screen.getByLabelText('Reason for saying no'), { target: { value: '  homework first ' } });
-  fireEvent.click(screen.getByLabelText('Confirm deny'));
+  fireEvent.click(await screen.findByLabelText('رفض طلب com.google.android.youtube'));
+  fireEvent.change(screen.getByLabelText('سبب الرفض'), { target: { value: '  homework first ' } });
+  fireEvent.click(screen.getByLabelText('تأكيد الرفض'));
   await waitFor(() => expect(window.callBare).toHaveBeenCalledWith('time:deny', expect.objectContaining({ note: 'homework first' })));
 });
 
@@ -206,8 +206,8 @@ test('the note shows on the denied request in the history', async () => {
 test('Cancel in the note prompt denies nothing', async () => {
   mockBare([EXTRA_TIME]);
   render(<ActivityTab childPublicKey="pk1" />);
-  fireEvent.click(await screen.findByLabelText('Deny request for com.google.android.youtube'));
-  fireEvent.click(screen.getByText('Cancel'));
-  expect(screen.queryByText('Add a note to this denial?')).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByLabelText('رفض طلب com.google.android.youtube'));
+  fireEvent.click(screen.getByText('إلغاء'));
+  expect(screen.queryByText('إضافة ملاحظة إلى الرفض؟')).not.toBeInTheDocument();
   expect(window.callBare).not.toHaveBeenCalledWith('time:deny', expect.anything());
 });

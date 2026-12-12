@@ -9,9 +9,9 @@ import Button from './primitives/Button.jsx';
 // gate (src/policy.js isAppBlocked, native AppBlockerModule, desktop evaluator).
 
 const DURATIONS = [
-  { label: '1 hour', ms: 60 * 60 * 1000 },
-  { label: '2 hours', ms: 2 * 60 * 60 * 1000 },
-  { label: '4 hours', ms: 4 * 60 * 60 * 1000 },
+  { label: 'ساعة', ms: 60 * 60 * 1000 },
+  { label: 'ساعتان', ms: 2 * 60 * 60 * 1000 },
+  { label: '4 ساعات', ms: 4 * 60 * 60 * 1000 },
 ];
 
 function endOfToday() {
@@ -24,8 +24,8 @@ function formatUntil(ts) {
   try {
     const d = new Date(ts);
     const sameDay = d.toDateString() === new Date().toDateString();
-    const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    return sameDay ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+    const time = d.toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' });
+    return sameDay ? time : `${d.toLocaleDateString('ar', { weekday: 'short' })} ${time}`;
   } catch {
     return '';
   }
@@ -58,22 +58,22 @@ export default function PauseModal({ child, targets, pauseUntil, visible, onClos
     <Modal
       visible={visible}
       onClose={onClose}
-      title={isPaused ? `${child?.displayName} is on free time` : `Pause protection for ${child?.displayName}?`}
-      footer={<Button variant="secondary" disabled={busy} onClick={() => { window.callBare('haptic:tap'); onClose(); }} style={{ flex: 1 }}>Close</Button>}
+      title={isPaused ? `${child?.displayName} في وقت حر` : `إيقاف الحماية مؤقتًا لـ${child?.displayName}؟`}
+      footer={<Button variant="secondary" disabled={busy} onClick={() => { window.callBare('haptic:tap'); onClose(); }} style={{ flex: 1 }}>إغلاق</Button>}
     >
       {isPaused ? (
         <>
           <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px`, ...typography.body, color: colors.text.primary }}>
-            All limits, schedules and blocks are suspended until <strong>{formatUntil(pauseUntil)}</strong>.
+            كل الحدود والحظر متوقفة حتى <strong>{formatUntil(pauseUntil)}</strong>.
           </div>
           <Button variant="danger" icon="LockSimple" disabled={busy} onClick={() => setPause(0)} style={{ width: '100%' }}>
-            Resume protection now
+            إعادة الحماية الآن
           </Button>
         </>
       ) : (
         <>
           <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px`, ...typography.caption, color: colors.text.secondary }}>
-            Temporarily allow every app - no limits, schedules or blocks - for a sick day, trip or reward. Protection resumes automatically.
+            السماح بكل التطبيقات مؤقتًا، دون حدود أو حظر، ليوم مرض أو سفر أو مكافأة. تعود الحماية تلقائيًا.
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
             {DURATIONS.map((d) => (
@@ -82,7 +82,7 @@ export default function PauseModal({ child, targets, pauseUntil, visible, onClos
               </Button>
             ))}
             <Button variant="secondary" disabled={busy} onClick={() => setPause(endOfToday())} style={{ width: '100%' }}>
-              Rest of today
+              بقية اليوم
             </Button>
           </div>
         </>

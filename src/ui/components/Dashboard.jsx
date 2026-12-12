@@ -121,7 +121,16 @@ export default forwardRef(function Dashboard(_props, ref) {
           if (data.currentAppIcon != null) next.currentAppIcon = data.currentAppIcon;
           if (typeof data.todayScreenTimeSeconds === 'number') next.todayScreenTimeSeconds = data.todayScreenTimeSeconds;
           if (data.screenTime) next.screenTime = data.screenTime;
+          if (data.protection) next.protection = data.protection;
           return next;
+        }));
+      }),
+      window.onBareEvent('policy:status', (data) => {
+        setChildren((prev) => prev.map((c) => {
+          if (c.publicKey !== data.childPublicKey) return c;
+          const applied = data.status === 'applied' || data.status === 'degraded';
+          const confirmed = applied && data.version >= (c.policyVersion ?? -1);
+          return { ...c, policyStatus: data, ...(confirmed ? { ackedPolicyVersion: data.version, policyPending: false } : {}) };
         }));
       }),
       window.onBareEvent('child:timeRequest', (data) => {
@@ -188,7 +197,7 @@ export default forwardRef(function Dashboard(_props, ref) {
   // "Lock all" reuses the single-child lock dialog with this stand-in target.
   // Each child still gets its own policy:setLock, which the worklet serialises
   // per child, so nothing new crosses the wire.
-  const ALL = { all: true, displayName: 'every child' };
+  const ALL = { all: true, displayName: 'كل الأطفال' };
   const allLocked = children.length > 0 && children.every((c) => c.locked);
   const allPaused = children.length > 0 && children.every((c) => c.pauseUntil && Date.now() < c.pauseUntil);
   const [pauseAllOpen, setPauseAllOpen] = useState(false);
@@ -254,7 +263,7 @@ export default forwardRef(function Dashboard(_props, ref) {
     <div style={{ padding: `${spacing.base}px` }}>
       <div style={{ position: 'relative', display: 'flex', justifyContent: 'center', alignItems: 'center', marginBottom: `${spacing.base}px` }}>
         <h2 style={{ ...typography.heading, color: colors.text.primary, margin: 0, textAlign: 'center' }}>
-          Dashboard
+          الرئيسية
         </h2>
         {!inviteActive && !loading && children.length > 0 && (
           <button
@@ -268,24 +277,24 @@ export default forwardRef(function Dashboard(_props, ref) {
             }}
           >
             <Icon name="Plus" size={16} color={colors.primary} />
-            Add Child
+            إضافة طفل
           </button>
         )}
       </div>
 
-      {loading && <p style={{ ...typography.body, color: colors.text.secondary }}>Loading...</p>}
+      {loading && <p style={{ ...typography.body, color: colors.text.secondary }}>جارٍ التحميل...</p>}
 
       {!loading && children.length === 0 && !inviteActive && (
         <div style={{ textAlign: 'center', padding: `${spacing.xxxl}px ${spacing.base}px` }}>
           <Icon name="Users" size={48} color={colors.text.muted} />
           <p style={{ ...typography.body, color: colors.text.secondary, marginTop: `${spacing.md}px` }}>
-            Welcome to PearGuard
+            مرحبًا بك في Family Control
           </p>
           <p style={{ ...typography.caption, color: colors.text.muted, marginBottom: `${spacing.xl}px` }}>
-            Add your first child to get started
+            أضف طفلك الأول للبدء
           </p>
           <Button data-tour-id="dashboard-add-child" variant="primary" icon="Plus" onClick={() => setInviteActive(true)} style={{ width: '220px' }}>
-            Add Child
+            إضافة طفل
           </Button>
         </div>
       )}
@@ -300,10 +309,10 @@ export default forwardRef(function Dashboard(_props, ref) {
       {children.length > 1 && (
         <div style={{ display: 'flex', gap: `${spacing.sm}px`, marginBottom: `${spacing.md}px` }}>
           <Button variant="secondary" icon={allLocked ? 'LockSimpleOpen' : 'LockSimple'} onClick={handleLockAll} style={{ flex: 1 }}>
-            {allLocked ? 'Unlock all children' : 'Lock all children'}
+            {allLocked ? 'فتح كل الأطفال' : 'قفل كل الأطفال'}
           </Button>
           <Button variant="secondary" icon="SunDim" onClick={() => { window.callBare('haptic:tap'); setPauseAllOpen(true); }} style={{ flex: 1 }}>
-            {allPaused ? 'Free time on' : 'Pause all children'}
+            {allPaused ? 'وقت حر مفعّل' : 'إيقاف الحماية مؤقتًا للجميع'}
           </Button>
         </div>
       )}
@@ -337,21 +346,21 @@ export default forwardRef(function Dashboard(_props, ref) {
       <Modal
         visible={!!lockTarget}
         onClose={() => { setLockTarget(null); setLockMessage(''); setLockMinutes(null); }}
-        title={`Lock ${lockTarget?.displayName}'s device?`}
+        title={lockTarget?.all ? 'قفل هواتف كل الأطفال؟' : `قفل هاتف ${lockTarget?.displayName}؟`}
         footer={<>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setLockTarget(null); setLockMessage(''); }} style={{ flex: 1 }}>Cancel</Button>
-          <Button variant="danger" icon="LockSimple" onClick={() => { window.callBare('haptic:tap'); confirmLock(); }} style={{ flex: 1 }}>Lock</Button>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setLockTarget(null); setLockMessage(''); }} style={{ flex: 1 }}>إلغاء</Button>
+          <Button variant="danger" icon="LockSimple" onClick={() => { window.callBare('haptic:tap'); confirmLock(); }} style={{ flex: 1 }}>قفل</Button>
         </>}
       >
         <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px` }}>
           {lockMinutes
-            ? `This will block all apps on ${lockTarget?.displayName}'s device until ${new Date(Date.now() + lockMinutes * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, then unlock on its own.`
-            : `This will immediately block all apps on ${lockTarget?.displayName}'s device until you unlock it.`}
+            ? `سيتم حظر كل التطبيقات على هاتف ${lockTarget?.displayName} حتى ${new Date(Date.now() + lockMinutes * 60000).toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' })}، ثم يُفتح تلقائيًا.`
+            : `سيتم حظر كل التطبيقات على هاتف ${lockTarget?.displayName} فورًا حتى تفتحه أنت.`}
         </div>
         {/* A lock with no end runs until someone remembers to clear it, which is
             easy to forget on a school night. */}
         <div style={{ display: 'flex', gap: `${spacing.xs}px`, flexWrap: 'wrap', marginBottom: `${spacing.md}px`, justifyContent: 'center' }}>
-          {[{ label: 'Until I unlock', value: null }, { label: '30 min', value: 30 }, { label: '1 hour', value: 60 }, { label: '2 hours', value: 120 }].map((opt) => (
+          {[{ label: 'حتى أفتحه', value: null }, { label: '30 دقيقة', value: 30 }, { label: 'ساعة', value: 60 }, { label: 'ساعتان', value: 120 }].map((opt) => (
             <button
               key={opt.label}
               type="button"
@@ -372,8 +381,8 @@ export default forwardRef(function Dashboard(_props, ref) {
           ))}
         </div>
         <Input
-          label="Message (optional)"
-          placeholder="Shown to your child on the block screen"
+          label="رسالة (اختياري)"
+          placeholder="تظهر لطفلك على شاشة الحظر"
           value={lockMessage}
           onChange={(e) => setLockMessage(e.target.value.slice(0, 280))}
           maxLength={280}

@@ -11,3 +11,17 @@ export const CATEGORY_COLORS = {
   System: '#888',
   Other: '#aaa',
 };
+
+// Family Control: Arabic display names. The English keys stay the stored values.
+export const CATEGORY_LABELS_AR = {
+  Games: 'ألعاب',
+  Social: 'تواصل اجتماعي',
+  'Video & Music': 'فيديو وموسيقى',
+  Communication: 'اتصال',
+  Education: 'تعليم',
+  Productivity: 'إنتاجية',
+  News: 'أخبار',
+  System: 'النظام',
+  Other: 'أخرى',
+};
+export const categoryLabel = (name) => CATEGORY_LABELS_AR[name] || name;

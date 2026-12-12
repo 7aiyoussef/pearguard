@@ -15,7 +15,7 @@ export default function DeviceBackupModal({ visible, mode, onClose }) {
   }, [visible]);
 
   const isExport = mode === 'export';
-  const title = isExport ? 'Export Device Backup' : 'Import Device Backup';
+  const title = isExport ? 'تصدير نسخة احتياطية' : 'استيراد نسخة احتياطية';
 
   async function handleExport() {
     window.callBare('haptic:tap');
@@ -39,7 +39,7 @@ export default function DeviceBackupModal({ visible, mode, onClose }) {
       const picked = await window.callBare('file:pick');
       if (!picked || picked.canceled) { setStage('idle'); return; }
       const text = picked.content || '';
-      if (!text.trim()) throw new Error('Selected file is empty.');
+      if (!text.trim()) throw new Error('الملف المختار فارغ.');
       const res = await window.callBare('backup:import', { jsonString: text });
       setSummary({ paired: res.paired || [] });
       setStage('done');
@@ -61,25 +61,25 @@ export default function DeviceBackupModal({ visible, mode, onClose }) {
   );
 
   function renderBody() {
-    if (stage === 'working') return <div style={{ textAlign: 'center', color: colors.text.muted }}>Working...</div>;
+    if (stage === 'working') return <div style={{ textAlign: 'center', color: colors.text.muted }}>جارٍ العمل...</div>;
     if (stage === 'error') return <div style={{ color: colors.error, ...typography.body }}>{error}</div>;
     if (isExport) {
       if (stage === 'done' && summary) {
         return (
           <div style={{ ...typography.body, color: colors.text.primary }}>
-            Backup file saved ({summary.bytes.toLocaleString()} bytes).
-            Includes {summary.peerCount} paired {summary.peerCount === 1 ? 'child' : 'children'} and {summary.policyCount} {summary.policyCount === 1 ? 'policy' : 'policies'}.
+            حُفظت النسخة ({summary.bytes.toLocaleString('ar')} بايت).
+            تشمل {summary.peerCount} {summary.peerCount === 1 ? 'طفل' : 'أطفال'} و{summary.policyCount} {summary.policyCount === 1 ? 'مجموعة قواعد' : 'مجموعات قواعد'}.
             <div style={{ marginTop: `${spacing.md}px`, color: colors.warning || colors.error }}>
-              ⚠️ This backup contains your parent identity secret key. Treat it like a password - anyone with this file can impersonate you to your children. Store it in a password manager or encrypted location, not email or chat.
+              ⚠️ تحتوي هذه النسخة على المفتاح السري لهويتك كوالد. عاملها ككلمة مرور: من يملك الملف يستطيع التحكم في هواتف أطفالك. احفظها في مكان آمن ومشفّر، لا في البريد أو المحادثات.
             </div>
           </div>
         );
       }
       return (
         <div style={{ ...typography.body, color: colors.text.primary }}>
-          Exports your full parent state: identity, profile, settings, paired children, and all policies.
+          تُصدِّر كل بيانات الوالد: الهوية والملف والإعدادات والأطفال وكل القواعد.
           <div style={{ marginTop: `${spacing.md}px`, color: colors.warning || colors.error }}>
-            ⚠️ Contains your identity secret key. Store securely.
+            ⚠️ تحتوي على مفتاحك السري. احفظها بأمان.
           </div>
         </div>
       );
@@ -88,18 +88,18 @@ export default function DeviceBackupModal({ visible, mode, onClose }) {
     if (stage === 'done' && summary) {
       return (
         <div style={{ ...typography.body, color: colors.text.primary }}>
-          Backup imported. Restored {summary.paired.length} paired {summary.paired.length === 1 ? 'child' : 'children'}.
+          تم الاستيراد. استُعيد {summary.paired.length} {summary.paired.length === 1 ? 'طفل' : 'أطفال'}.
           <div style={{ marginTop: `${spacing.md}px`, color: colors.text.muted }}>
-            Close and reopen the app to reconnect peers. Children will come online as they join the network.
+            أغلق التطبيق وافتحه من جديد لإعادة الاتصال. سيظهر الأطفال عند اتصال هواتفهم.
           </div>
         </div>
       );
     }
     return (
       <div style={{ ...typography.body, color: colors.text.primary }}>
-        Pick a backup JSON file. This replaces this device's identity, children list, and policies.
+        اختر ملف النسخة الاحتياطية. سيستبدل هوية هذا الهاتف وقائمة الأطفال والقواعد.
         <div style={{ marginTop: `${spacing.md}px`, color: colors.warning || colors.error }}>
-          Only works on a fresh install with no existing identity. If you've already set up this device, clear app data first.
+          يعمل فقط على تثبيت جديد. إذا سبق إعداد هذا الهاتف، امسح بيانات التطبيق أولًا.
         </div>
       </div>
     );
@@ -107,19 +107,19 @@ export default function DeviceBackupModal({ visible, mode, onClose }) {
 
   function renderFooter() {
     if (stage === 'working') return null;
-    if (stage === 'done') return <Button onClick={onClose} style={{ flex: 1 }}>Done</Button>;
+    if (stage === 'done') return <Button onClick={onClose} style={{ flex: 1 }}>تم</Button>;
     if (isExport) {
       return (
         <>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onClose(); }} style={{ flex: 1 }}>Cancel</Button>
-          <Button icon="Export" onClick={handleExport} style={{ flex: 1 }}>Save backup</Button>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onClose(); }} style={{ flex: 1 }}>إلغاء</Button>
+          <Button icon="Export" onClick={handleExport} style={{ flex: 1 }}>حفظ النسخة</Button>
         </>
       );
     }
     return (
       <>
-        <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onClose(); }} style={{ flex: 1 }}>Cancel</Button>
-        <Button icon="DownloadSimple" onClick={handleImport} style={{ flex: 1 }}>Import backup</Button>
+        <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onClose(); }} style={{ flex: 1 }}>إلغاء</Button>
+        <Button icon="DownloadSimple" onClick={handleImport} style={{ flex: 1 }}>استيراد النسخة</Button>
       </>
     );
   }

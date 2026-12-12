@@ -1155,6 +1155,174 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
     }
 
     /**
+     * Family Control: truthful policy adoption.
+     *
+     * Persists the policy synchronously (commit, not apply), reads it back, and
+     * checks that the enforcement layer's own loader (AppBlockerModule.loadPolicy,
+     * the same call every block decision makes) now returns this revision. Only
+     * then does it resolve ok=true, together with the permission and service
+     * state, so the worklet can report Applied, or Degraded when the policy is
+     * saved but Accessibility is off. Never rejects: failures resolve ok=false
+     * with an error code, so the worklet can report Failed.
+     */
+    @ReactMethod
+    public void applyPolicy(String policyJson, double version, String hash, Promise promise) {
+        WritableMap result = Arguments.createMap();
+        result.putDouble("version", version);
+        result.putString("hash", hash);
+        try {
+            org.json.JSONObject parsed;
+            try {
+                parsed = new org.json.JSONObject(policyJson);
+            } catch (Exception e) {
+                result.putBoolean("ok", false);
+                result.putString("error", "invalid_policy");
+                promise.resolve(result);
+                return;
+            }
+            if (parsed.optLong("version", -1) != (long) version) {
+                result.putBoolean("ok", false);
+                result.putString("error", "version_mismatch");
+                promise.resolve(result);
+                return;
+            }
+            SharedPreferences prefs = reactContext.getSharedPreferences("PearGuardPrefs", Context.MODE_PRIVATE);
+            long now = System.currentTimeMillis();
+            boolean committed = prefs.edit()
+                .putString("pearguard_policy", policyJson)
+                .putLong("pearguard_policy_version", (long) version)
+                .putString("pearguard_policy_hash", hash)
+                .putLong("pearguard_policy_applied_at", now)
+                .commit();
+            String readBack = prefs.getString("pearguard_policy", null);
+            if (!committed || readBack == null || !readBack.equals(policyJson)) {
+                result.putBoolean("ok", false);
+                result.putString("error", "persist_failed");
+                promise.resolve(result);
+                return;
+            }
+            org.json.JSONObject adopted = AppBlockerModule.loadPolicy(reactContext);
+            if (adopted == null || adopted.optLong("version", -1) != (long) version) {
+                result.putBoolean("ok", false);
+                result.putString("error", "not_adopted");
+                promise.resolve(result);
+                return;
+            }
+            // Same side effect as setPolicy: a definitive decision ends any
+            // pending-request suppression for that app.
+            org.json.JSONObject apps = adopted.optJSONObject("apps");
+            if (apps != null) {
+                java.util.Iterator<String> keys = apps.keys();
+                while (keys.hasNext()) {
+                    String pkg = keys.next();
+                    org.json.JSONObject app = apps.optJSONObject(pkg);
+                    String status = app != null ? app.optString("status", "allowed") : "allowed";
+                    if ("allowed".equals(status) || "blocked".equals(status)) {
+                        AppBlockerModule.clearPendingRequest(pkg);
+                    }
+                }
+            }
+            result.putBoolean("ok", true);
+            result.putDouble("appliedAt", now);
+            result.putBoolean("accessibility", isAccessibilityEnabled());
+            result.putBoolean("serviceConnected", AppBlockerModule.isServiceConnected());
+            result.putBoolean("usageStats", hasUsageStatsPermission());
+            promise.resolve(result);
+        } catch (Exception e) {
+            result.putBoolean("ok", false);
+            result.putString("error", "native_error");
+            promise.resolve(result);
+        }
+    }
+
+    /**
+     * Family Control: the 32-byte key the worklet uses to seal the identity
+     * secret (src/identity-store.js). It is stored only wrapped by a
+     * non-exportable AES-256-GCM key in the Android Keystore, in a private
+     * preferences file excluded from backups (data_extraction_rules.xml).
+     * Resolves { key: hex } or { error: code }; never rejects.
+     */
+    @ReactMethod
+    public void getStorageKey(Promise promise) {
+        final String ALIAS = "family_control_storage_v1";
+        WritableMap r = Arguments.createMap();
+        SharedPreferences sp = reactContext.getSharedPreferences("FamilyControlKeys", Context.MODE_PRIVATE);
+        String wrapped = sp.getString("wrapped_storage_key", null);
+        try {
+            java.security.KeyStore ks = java.security.KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            if (!ks.containsAlias(ALIAS)) {
+                if (wrapped != null) {
+                    // The wrapping key is gone but a wrapped key exists: never
+                    // replace it, or a sealed identity becomes unreadable for good.
+                    r.putString("error", "keystore_key_missing");
+                    promise.resolve(r);
+                    return;
+                }
+                javax.crypto.KeyGenerator kg = javax.crypto.KeyGenerator.getInstance(
+                    android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+                kg.init(new android.security.keystore.KeyGenParameterSpec.Builder(ALIAS,
+                        android.security.keystore.KeyProperties.PURPOSE_ENCRYPT | android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build());
+                kg.generateKey();
+            }
+            javax.crypto.SecretKey wrapKey = (javax.crypto.SecretKey) ks.getKey(ALIAS, null);
+            byte[] dataKey;
+            if (wrapped == null) {
+                dataKey = new byte[32];
+                new java.security.SecureRandom().nextBytes(dataKey);
+                javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                c.init(javax.crypto.Cipher.ENCRYPT_MODE, wrapKey);
+                byte[] iv = c.getIV();
+                byte[] ct = c.doFinal(dataKey);
+                String value = android.util.Base64.encodeToString(iv, android.util.Base64.NO_WRAP) + ":"
+                    + android.util.Base64.encodeToString(ct, android.util.Base64.NO_WRAP);
+                if (!sp.edit().putString("wrapped_storage_key", value).commit()) {
+                    r.putString("error", "persist_failed");
+                    promise.resolve(r);
+                    return;
+                }
+            } else {
+                String[] parts = wrapped.split(":");
+                byte[] iv = android.util.Base64.decode(parts[0], android.util.Base64.NO_WRAP);
+                byte[] ct = android.util.Base64.decode(parts[1], android.util.Base64.NO_WRAP);
+                javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                c.init(javax.crypto.Cipher.DECRYPT_MODE, wrapKey, new javax.crypto.spec.GCMParameterSpec(128, iv));
+                dataKey = c.doFinal(ct);
+            }
+            StringBuilder hex = new StringBuilder();
+            for (byte b : dataKey) hex.append(String.format("%02x", b));
+            r.putString("key", hex.toString());
+        } catch (Exception e) {
+            r.putString("error", wrapped != null ? "unwrap_failed" : "keystore_unavailable");
+        }
+        promise.resolve(r);
+    }
+
+    /**
+     * Family Control: protection health, measured now. Separate from connection
+     * status: a connected child can still be unprotected.
+     */
+    @ReactMethod
+    public void getProtectionHealth(Promise promise) {
+        SharedPreferences prefs = reactContext.getSharedPreferences("PearGuardPrefs", Context.MODE_PRIVATE);
+        WritableMap result = Arguments.createMap();
+        result.putBoolean("accessibility", isAccessibilityEnabled());
+        result.putBoolean("usageStats", hasUsageStatsPermission());
+        result.putBoolean("serviceConnected", AppBlockerModule.isServiceConnected());
+        result.putDouble("enforcementHeartbeatMs", prefs.getLong("enforcement_heartbeat_ms", 0));
+        result.putDouble("policyVersion", prefs.getLong("pearguard_policy_version", -1));
+        String hash = prefs.getString("pearguard_policy_hash", null);
+        result.putString("policyHash", hash != null ? hash : "");
+        result.putDouble("policyAppliedAt", prefs.getLong("pearguard_policy_applied_at", 0));
+        result.putDouble("measuredAt", System.currentTimeMillis());
+        promise.resolve(result);
+    }
+
+    /**
      * Stores a P2P-granted override expiry timestamp in SharedPreferences so
      * AppBlockerModule can read it during blocking checks.
      * Called from app/index.tsx when bare.js sends native:grantOverride.
@@ -1341,17 +1509,17 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     REQUEST_CHANNEL_ID,
-                    "Child Time Requests",
+                    "طلبات الطفل",
                     NotificationManager.IMPORTANCE_HIGH
             );
-            channel.setDescription("Alerts when a child requests access to a blocked app");
+            channel.setDescription("تنبيه عندما يطلب الطفل الوصول إلى تطبيق محظور");
             nm.createNotificationChannel(channel);
         }
 
         PendingIntent pi = buildRequestsPendingIntent(childPublicKey, notificationId);
 
-        String title = childName + " is requesting access";
-        String body  = childName + " wants to use " + appName;
+        String title = childName + " يطلب وصولًا";
+        String body  = childName + " يريد استخدام " + appName;
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(reactContext, REQUEST_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
@@ -1384,7 +1552,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     REQUEST_CHANNEL_ID,
-                    "Child Time Requests",
+                    "طلبات الطفل",
                     NotificationManager.IMPORTANCE_HIGH
             );
             nm.createNotificationChannel(channel);
@@ -1416,7 +1584,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     REQUEST_CHANNEL_ID,
-                    "Child Time Requests",
+                    "طلبات الطفل",
                     NotificationManager.IMPORTANCE_HIGH
             );
             nm.createNotificationChannel(channel);
@@ -1426,8 +1594,8 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(reactContext, REQUEST_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(childName + " used PIN override")
-                .setContentText(childName + " bypassed " + appName + " using the PIN")
+                .setContentTitle(childName + " استخدم رمز السماح")
+                .setContentText(childName + " فتح " + appName + " باستخدام الرمز")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(pi);
@@ -1448,7 +1616,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     REQUEST_CHANNEL_ID,
-                    "Child Time Requests",
+                    "طلبات الطفل",
                     NotificationManager.IMPORTANCE_HIGH
             );
             nm.createNotificationChannel(channel);
@@ -1458,7 +1626,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(reactContext, REQUEST_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(childName + " is guessing the PIN")
+                .setContentTitle(childName + " يحاول تخمين الرمز")
                 .setContentText(detail)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
@@ -1476,7 +1644,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     REQUEST_CHANNEL_ID,
-                    "Child Time Requests",
+                    "طلبات الطفل",
                     NotificationManager.IMPORTANCE_HIGH
             );
             nm.createNotificationChannel(channel);
@@ -1486,14 +1654,14 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         // "expired" is nobody answering rather than a decision, so it must not
         // read as a refusal: the child did nothing wrong and can ask again.
         boolean expired = "expired".equals(decision);
-        String title = expired ? "No answer yet" : approved ? "Request approved" : "Request denied";
+        String title = expired ? "لا رد بعد" : approved ? "تمت الموافقة على طلبك" : "رُفض طلبك";
         String text = expired
-                ? "Your parent has not answered about " + appName + ". You can ask again."
+                ? "لم يرد والدك بشأن " + appName + ". يمكنك الطلب مرة أخرى."
                 : approved
-                ? "Your parent allowed more time on " + appName
+                ? "سمح والدك بوقت إضافي على " + appName
                 : note != null && !note.isEmpty()
-                ? "Your parent said no to " + appName + ": \"" + note + "\""
-                : "Your parent denied the request for " + appName;
+                ? "رفض والدك " + appName + ": «" + note + "»"
+                : "رفض والدك طلب " + appName;
 
         // Deep link to child's Requests tab so tapping the notification is actionable
         Intent intent = new Intent(Intent.ACTION_VIEW,
@@ -1531,19 +1699,19 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
-                    REQUEST_CHANNEL_ID, "Child Time Requests", NotificationManager.IMPORTANCE_HIGH);
+                    REQUEST_CHANNEL_ID, "طلبات الطفل", NotificationManager.IMPORTANCE_HIGH);
             nm.createNotificationChannel(channel);
         }
 
         boolean isSelf = "You".equals(childName);
         String title = isSelf
-                ? "You installed " + appName
-                : childName + " installed " + appName;
+                ? "ثبّتَّ " + appName
+                : childName + " ثبّت " + appName;
         String body = isSelf
-                ? appName + " has been installed on your device"
+                ? "تم تثبيت " + appName + " على هاتفك"
                 : autoApproved
-                    ? appName + " was allowed automatically"
-                    : appName + " is pending your approval";
+                    ? "سُمح بـ" + appName + " تلقائيًا"
+                    : appName + " بانتظار موافقتك";
 
         // The parent's copy of this notification says the app "is pending your
         // approval", so it must land ON the approval — the Activity inbox, where
@@ -1578,17 +1746,17 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
-                    REQUEST_CHANNEL_ID, "Child Time Requests", NotificationManager.IMPORTANCE_HIGH);
+                    REQUEST_CHANNEL_ID, "طلبات الطفل", NotificationManager.IMPORTANCE_HIGH);
             nm.createNotificationChannel(channel);
         }
 
         boolean isSelf = "You".equals(childName);
         String title = isSelf
-                ? "You uninstalled " + appName
-                : childName + " uninstalled " + appName;
+                ? "حذفتَ " + appName
+                : childName + " حذف " + appName;
         String body = isSelf
-                ? appName + " has been removed from your device"
-                : appName + " has been removed from " + childName + "'s device";
+                ? "حُذف " + appName + " من هاتفك"
+                : "حُذف " + appName + " من هاتف " + childName;
 
         PendingIntent pi = buildAlertsPendingIntent(childPublicKey, notificationId);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(reactContext, REQUEST_CHANNEL_ID)
@@ -1683,7 +1851,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
-                "pearguard_offline", "PearGuard Offline Alerts",
+                "pearguard_offline", "تنبيهات انقطاع الطفل",
                 NotificationManager.IMPORTANCE_HIGH);
             ch.setShowBadge(true);
             nm.createNotificationChannel(ch);
@@ -1692,8 +1860,8 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         PendingIntent pi = buildAlertsPendingIntent(childPublicKey, 8000 + childPublicKey.hashCode());
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(reactContext, "pearguard_offline")
-            .setContentTitle("PearGuard enforcement may be off")
-            .setContentText(childName + "'s device has not checked in — PearGuard may have been force-closed or app data cleared.")
+            .setContentTitle("قد تكون الحماية متوقفة")
+            .setContentText("لم يتصل هاتف " + childName + " منذ مدة. ربما أُغلق التطبيق بالقوة أو مُسحت بياناته.")
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
             .setContentIntent(pi)
             .setAutoCancel(true)

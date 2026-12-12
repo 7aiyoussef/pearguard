@@ -30,7 +30,7 @@ beforeEach(() => {
 test('shows loading state initially', () => {
   window.callBare = jest.fn().mockReturnValue(new Promise(() => {}));
   render(<UsageTab childPublicKey="pk1" />);
-  expect(screen.getByText(/loading usage/i)).toBeInTheDocument();
+  expect(screen.getByText(/جارٍ تحميل بيانات الاستخدام/i)).toBeInTheDocument();
 });
 
 test('renders app usage bars from mock data', async () => {
@@ -44,8 +44,8 @@ test('renders app usage bars from mock data', async () => {
 test('renders last synced timestamp', async () => {
   render(<UsageTab childPublicKey="pk1" />);
   await waitFor(() => {
-    expect(screen.getByText(/last synced/i)).toBeInTheDocument();
-    expect(screen.getByText(/5m ago/)).toBeInTheDocument();
+    expect(screen.getByText(/آخر تحديث/i)).toBeInTheDocument();
+    expect(screen.getByText(/منذ 5 د/)).toBeInTheDocument();
   });
 });
 
@@ -53,7 +53,7 @@ test('formats today usage correctly', async () => {
   render(<UsageTab childPublicKey="pk1" />);
   await waitFor(() => {
     // YouTube: 3600s today (1h 0m) of a 7200s (2h 0m) daily limit
-    expect(screen.getByText('Today: 1h 0m of 2h 0m')).toBeInTheDocument();
+    expect(screen.getByText('اليوم: 1 س 0 د من 2 س 0 د')).toBeInTheDocument();
   });
 });
 
@@ -61,7 +61,7 @@ test('shows no usage data message when apps array is empty', async () => {
   window.callBare.mockResolvedValue({ lastSynced: null, apps: [] });
   render(<UsageTab childPublicKey="pk1" />);
   await waitFor(() => {
-    expect(screen.getByText(/no usage data/i)).toBeInTheDocument();
+    expect(screen.getByText(/لا توجد بيانات استخدام/i)).toBeInTheDocument();
   });
 });
 
@@ -69,7 +69,7 @@ test('shows no usage data message when report is null', async () => {
   window.callBare.mockResolvedValue(null);
   render(<UsageTab childPublicKey="pk1" />);
   await waitFor(() => {
-    expect(screen.getByText(/no usage data/i)).toBeInTheDocument();
+    expect(screen.getByText(/لا توجد بيانات استخدام/i)).toBeInTheDocument();
   });
 });
 

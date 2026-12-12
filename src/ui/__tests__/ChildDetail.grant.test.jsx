@@ -8,7 +8,6 @@ jest.mock('../components/AppsTab.jsx', () => () => null);
 jest.mock('../components/ActivityTab.jsx', () => () => null);
 jest.mock('../components/RulesTab.jsx', () => () => null);
 jest.mock('../components/AdvancedTab.jsx', () => () => null);
-jest.mock('../components/UsageReports.jsx', () => () => null);
 
 import ChildDetail from '../components/ChildDetail.jsx';
 
@@ -25,11 +24,11 @@ test('proactively grants bonus time with no requestId and confirms', async () =>
   render(<ChildDetail child={child} onBack={() => {}} />);
 
   // Open the grant sheet from the header button.
-  fireEvent.click(screen.getByLabelText('Grant bonus time'));
-  expect(screen.getByText(/Grant bonus time to Kiddo\?/i)).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('منح وقت إضافي'));
+  expect(screen.getByText(/منح وقت إضافي لـKiddo؟/i)).toBeInTheDocument();
 
   // Pick 30m.
-  fireEvent.click(screen.getByRole('button', { name: '30m' }));
+  fireEvent.click(screen.getByRole('button', { name: '30 د' }));
 
   await waitFor(() => {
     expect(window.callBare).toHaveBeenCalledWith('time:grantGeneral', {
@@ -42,20 +41,20 @@ test('proactively grants bonus time with no requestId and confirms', async () =>
   expect(call[1]).not.toHaveProperty('requestId');
 
   // Confirmation replaces the picker.
-  expect(await screen.findByText(/Bonus time granted/i)).toBeInTheDocument();
-  expect(screen.getByText(/Added/i)).toHaveTextContent('30m');
+  expect(await screen.findByText(/تم منح الوقت الإضافي/i)).toBeInTheDocument();
+  expect(screen.getByText(/أُضيف/i)).toHaveTextContent('30 د');
 });
 
 test('offers multiple durations and maps each to the right seconds', async () => {
   render(<ChildDetail child={child} onBack={() => {}} />);
-  fireEvent.click(screen.getByLabelText('Grant bonus time'));
+  fireEvent.click(screen.getByLabelText('منح وقت إضافي'));
 
-  for (const [label, seconds] of [['15m', 900], ['1h', 3600], ['2h', 7200]]) {
+  for (const [label, seconds] of [['15 د', 900], ['ساعة', 3600], ['ساعتان', 7200]]) {
     expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     void seconds;
   }
 
-  fireEvent.click(screen.getByRole('button', { name: '1h' }));
+  fireEvent.click(screen.getByRole('button', { name: 'ساعة' }));
   await waitFor(() => {
     expect(window.callBare).toHaveBeenCalledWith('time:grantGeneral', {
       childPublicKey: 'childpk',

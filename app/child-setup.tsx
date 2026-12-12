@@ -11,39 +11,16 @@
 // No back button (gestureEnabled: false in _layout.tsx).
 
 import { useState, useEffect, useRef } from 'react'
-import { View, Text, TouchableOpacity, StyleSheet, Linking, NativeModules, ActivityIndicator, Modal, Share } from 'react-native'
+import { View, Text, TouchableOpacity, StyleSheet, Linking, NativeModules, ActivityIndicator, ScrollView } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { CameraView, useCameraPermissions } from 'expo-camera'
-import { SvgXml } from 'react-native-svg'
-// @ts-ignore - qrcode ships no types; only toString() is used here
-import QRCode from 'qrcode'
+import ScannerModal from './QrScannerModal'
 import { getBareCaller } from './setup'
 import NativeIcon from './NativeIcon'
+import { BlockPicture, UsagePicture, SleepPicture } from '../src/rn-setup-pictures'
 import { colors, spacing, radius, typography, fontFamily } from '../src/rn-theme'
 
 type Permissions = { accessibility: boolean; usageStats: boolean; batteryOptimization: boolean; batteryOptAsked: boolean }
 
-function IconAccessibility() {
-  return (
-    <View style={styles.iconCircle}>
-      <NativeIcon name="GearSix" size={32} color={colors.primaryLight} />
-    </View>
-  )
-}
-function IconUsage() {
-  return (
-    <View style={styles.iconCircle}>
-      <NativeIcon name="ChartBar" size={32} color={colors.primaryLight} />
-    </View>
-  )
-}
-function IconBattery() {
-  return (
-    <View style={styles.iconCircle}>
-      <NativeIcon name="Battery" size={32} color={colors.primaryLight} />
-    </View>
-  )
-}
 function IconPair() {
   return (
     <View style={[styles.iconCircle, styles.iconCirclePair]}>
@@ -52,108 +29,81 @@ function IconPair() {
   )
 }
 
+// Picture cards: see src/rn-setup-pictures.tsx. Step 1's description is the
+// Accessibility disclosure Google Play asks for; keep its facts when rewording.
 const PERMISSION_STEPS = {
   1: {
-    Icon: IconAccessibility,
-    title: 'Enable Accessibility Service',
+    Picture: BlockPicture,
+    title: 'إغلاق التطبيقات المحظورة',
+    lead: 'عندما يفتح طفلك تطبيقًا محظورًا، يغلقه Family Control ويعرض شاشة يستطيع منها طلب وقت إضافي منك.',
     description:
-      'PearGuard uses the Accessibility Service to enforce parental control rules on this device. When a restricted app is opened, PearGuard detects it and closes it. PearGuard does not read screen content, does not log keystrokes and does not send any Accessibility data off this device. Only the list of allowed and blocked apps is synced peer-to-peer with the paired parent device.',
-    instructions: [
-      'Tap the button below',
-      'Find PearGuard in the list',
-      'Toggle it ON',
-      'Return to this app',
+      'يستخدم Family Control خدمة تسهيلات الاستخدام لتطبيق قواعد الرقابة الأبوية على هذا الهاتف. عند فتح تطبيق محظور، يكتشفه التطبيق ويغلقه. لا يقرأ التطبيق محتوى الشاشة، ولا يسجّل ما يُكتب، ولا يرسل أي بيانات من تسهيلات الاستخدام خارج هذا الهاتف. تُرسل فقط قائمة التطبيقات المسموحة والمحظورة مباشرة إلى هاتف الوالد المقترن.',
+    points: [
+      { icon: 'EyeSlash', text: 'لا يقرأ الشاشة ولا ما يُكتب' },
+      { icon: 'LockSimple', text: 'لا يخرج شيء مما يراه من هذا الهاتف' },
     ],
-    buttonLabel: 'Open Accessibility Settings',
+    hint: 'يسمّيها أندرويد «تسهيلات الاستخدام» (Accessibility). ابحث عن Family Control في القائمة وفعّله، ثم عُد إلى هنا.',
+    buttonLabel: 'فتح إعدادات تسهيلات الاستخدام',
     settingsAction: 'android.settings.ACCESSIBILITY_SETTINGS',
   },
   2: {
-    Icon: IconUsage,
-    title: 'Grant Usage Access',
-    description:
-      'PearGuard needs Usage Access to track daily app time and enforce screen time limits set by your parent.',
-    instructions: [
-      'Tap the button below',
-      'Find PearGuard in the list',
-      'Toggle it ON',
-      'Return to this app',
+    Picture: UsagePicture,
+    title: 'حساب الوقت في كل تطبيق',
+    lead: 'يحسب التطبيق مدة فتح كل تطبيق، لتنتهي الحدود اليومية في وقتها. ترى المجموع على هاتفك.',
+    description: '',
+    points: [
+      { icon: 'Clock', text: 'فقط اسم التطبيق والمدة' },
+      { icon: 'EyeSlash', text: 'لا ما يشاهده أو يقرؤه أو يرسله' },
     ],
-    buttonLabel: 'Open Usage Access Settings',
+    hint: 'يسمّيها أندرويد «الوصول إلى بيانات الاستخدام» (Usage access). ابحث عن Family Control في القائمة وفعّله، ثم عُد إلى هنا.',
+    buttonLabel: 'فتح إعدادات بيانات الاستخدام',
     settingsAction: 'android.settings.USAGE_ACCESS_SETTINGS',
   },
   3: {
-    Icon: IconBattery,
-    title: 'Allow background running',
-    description:
-      'When this phone has been idle for a while (in your bag or at school), Android pauses background apps to save battery. PearGuard needs an exemption so it can stay connected to your parent and keep enforcement running. Without this, your parent may stop receiving updates after a few hours of screen-off time.',
-    instructions: [
-      'Tap the button below',
-      'Tap "Allow" on the dialog',
-      'You will return here automatically',
+    Picture: SleepPicture,
+    title: 'العمل أثناء سكون الهاتف',
+    lead: 'عندما يبقى الهاتف في الحقيبة، يوقف أندرويد التطبيقات لتوفير البطارية. السماح بهذا يبقي القواعد تعمل وهاتفك على اطلاع.',
+    description: '',
+    points: [
+      { icon: 'Shield', text: 'بدونه قد يتوقف هاتفك عن تلقي التحديثات بعد ساعات' },
     ],
-    buttonLabel: 'Allow Background Running',
+    hint: 'اضغط الزر ثم اختر «سماح»، وستعود إلى هنا تلقائيًا.',
+    buttonLabel: 'السماح بالعمل في الخلفية',
     settingsAction: '',
   },
 } as const
 
-function ScannerModal({
-  visible,
-  onScanned,
-  onCancel,
-}: {
-  visible: boolean
-  onScanned: (url: string) => void
-  onCancel: () => void
-}) {
-  const [permission, requestPermission] = useCameraPermissions()
-  const scanned = useRef(false)
+type StepConfig = typeof PERMISSION_STEPS[1 | 2 | 3]
 
-  useEffect(() => {
-    if (!visible) { scanned.current = false; return }
-    if (!permission?.granted) {
-      requestPermission().catch(() => {})
-    }
-  }, [visible, permission, requestPermission])
-
-  function handleBarcode(result: any) {
-    if (scanned.current) return
-    scanned.current = true
-    onScanned(result.data)
-  }
-
+// The top of each permission step: progress, picture, title and what it is for.
+function StepHead ({ step, total, config }: { step: number; total: number; config: StepConfig }) {
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onCancel}>
-      {permission?.granted ? (
-        <View style={{ flex: 1 }}>
-          <CameraView
-            style={StyleSheet.absoluteFill}
-            facing="back"
-            onBarcodeScanned={handleBarcode}
-            barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-          />
-          <View style={scannerStyles.overlay} pointerEvents="box-none">
-            <TouchableOpacity style={scannerStyles.cancelBtn} onPress={onCancel}>
-              <Text style={scannerStyles.cancelText}>Cancel</Text>
-            </TouchableOpacity>
+    <>
+      <View style={styles.progressHead}>
+        <Text style={styles.progressText}>إعداد هاتف طفلك</Text>
+        <Text style={styles.progressText}>{step} من {total}</Text>
+      </View>
+      <View style={styles.progressBar}>
+        {Array.from({ length: total }, (_, i) => (
+          <View key={i} style={[styles.progressSeg, i < step && styles.progressSegDone]} />
+        ))}
+      </View>
+      <Text style={styles.title}>{config.title}</Text>
+      <config.Picture />
+      <Text style={styles.lead}>{config.lead}</Text>
+      {config.description ? <Text style={styles.description}>{config.description}</Text> : null}
+      <View style={styles.points}>
+        {config.points.map((p) => (
+          <View key={p.text} style={styles.point}>
+            <NativeIcon name={p.icon} size={20} color={colors.primaryLight} />
+            <Text style={styles.pointText}>{p.text}</Text>
           </View>
-        </View>
-      ) : (
-        <View style={scannerStyles.waiting}>
-          <ActivityIndicator color={colors.accent} size="large" />
-          <Text style={scannerStyles.waitingText}>Requesting camera permission…</Text>
-        </View>
-      )}
-    </Modal>
+        ))}
+      </View>
+      <Text style={styles.hint}>{config.hint}</Text>
+    </>
   )
 }
-
-const scannerStyles = StyleSheet.create({
-  overlay:    { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end', padding: spacing.xxl },
-  cancelBtn:  { backgroundColor: 'rgba(0,0,0,0.65)', padding: spacing.base, borderRadius: radius.md, alignItems: 'center' },
-  cancelText: { color: '#fff', fontSize: typography.subheading.fontSize, fontFamily: fontFamily.semibold },
-  waiting:    { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface.base },
-  waitingText:{ color: '#fff', marginTop: spacing.base, fontFamily: fontFamily.regular },
-})
 
 export default function ChildSetupScreen() {
   const router = useRouter()
@@ -166,8 +116,6 @@ export default function ChildSetupScreen() {
   const [pairState, setPairState] = useState<'idle' | 'connecting' | 'error'>('idle')
   const [pairError, setPairError] = useState<string | null>(null)
   // Child-hosted invite for devices without a camera: the parent scans this.
-  const [childInvite, setChildInvite] = useState<{ link: string; svg: string } | null>(null)
-  const [childInviteLoading, setChildInviteLoading] = useState(false)
   const pairPollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const isBypassRecovery = source === 'bypass_recovery'
 
@@ -277,48 +225,17 @@ export default function ChildSetupScreen() {
     const callBare = getBareCaller()
     if (!callBare) {
       setPairState('error')
-      setPairError('App not ready. Please wait a moment and try again.')
+      setPairError('التطبيق غير جاهز بعد. انتظر لحظة وحاول مرة أخرى.')
       return
     }
     try {
       await callBare('acceptInvite', [url])
     } catch (e: any) {
       setPairState('error')
-      setPairError(e.message || 'Failed to process invite. Please try again.')
+      setPairError(e.message || 'تعذّرت قراءة الدعوة. حاول مرة أخرى.')
       return
     }
     waitForParent(callBare)
-  }
-
-  async function showChildInvite() {
-    setPairError(null)
-    const callBare = getBareCaller()
-    if (!callBare) {
-      setPairError('App not ready. Please wait a moment and try again.')
-      return
-    }
-    setChildInviteLoading(true)
-    try {
-      const { inviteLink } = await callBare('child-invite:generate', {})
-      const svg = await QRCode.toString(inviteLink, { type: 'svg', margin: 2, color: { dark: '#000000', light: '#ffffff' } })
-      setChildInvite({ link: inviteLink, svg })
-      waitForParent(callBare)
-    } catch (_e) {
-      setPairError('Failed to generate invite. Please try again.')
-    } finally {
-      setChildInviteLoading(false)
-    }
-  }
-
-  function hideChildInvite() {
-    if (pairPollRef.current) clearInterval(pairPollRef.current)
-    pairPollRef.current = null
-    setChildInvite(null)
-  }
-
-  function shareChildInvite() {
-    if (!childInvite) return
-    Share.share({ message: `Tap this link on the parent device to pair with PearGuard:\n\n${childInvite.link}` }).catch(() => {})
   }
 
   function openSettings() {
@@ -332,79 +249,35 @@ export default function ChildSetupScreen() {
   if (step === 3) {
     const config = PERMISSION_STEPS[3]
     return (
-      <View style={styles.container}>
-        <Text style={styles.stepLabel}>Step 3 of {totalSteps}</Text>
-
-        <config.Icon />
-
-        <Text style={styles.title}>{config.title}</Text>
-        <Text style={styles.description}>{config.description}</Text>
-
-        <View style={styles.instructions}>
-          <Text style={styles.instructionsLabel}>HOW TO ENABLE</Text>
-          {config.instructions.map((line, i) => (
-            <Text key={i} style={styles.instructionLine}>
-              {i + 1}. {line}
-            </Text>
-          ))}
-        </View>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
+        <StepHead step={3} total={totalSteps} config={config} />
 
         <TouchableOpacity style={styles.button} onPress={requestBatteryOpt} activeOpacity={0.8}>
           <Text style={styles.buttonText}>{config.buttonLabel} →</Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.skipButton} onPress={skipBatteryOpt} activeOpacity={0.8}>
-          <Text style={styles.skipButtonText}>Skip for now</Text>
+          <Text style={styles.skipButtonText}>تخطٍّ الآن</Text>
         </TouchableOpacity>
 
         {polling ? (
           <View style={styles.waitingRow}>
             <ActivityIndicator size="small" color={colors.text.muted} />
-            <Text style={styles.waitingText}>Waiting for permission…</Text>
+            <Text style={styles.waitingText}>بانتظار الصلاحية…</Text>
           </View>
         ) : null}
-      </View>
-    )
-  }
-
-  if (step === 4 && childInvite) {
-    return (
-      <View style={styles.container}>
-        <Text style={styles.stepLabel}>Step 4 of 4</Text>
-
-        <Text style={styles.title}>Pair with your parent</Text>
-        <Text style={styles.description}>
-          On the parent's device, open PearGuard, tap "Add Child" on the Dashboard and choose Scan. Then scan this code.
-        </Text>
-
-        <View style={styles.qrBox}>
-          <SvgXml xml={childInvite.svg} width={220} height={220} />
-        </View>
-
-        <TouchableOpacity style={styles.buttonPair} onPress={shareChildInvite} activeOpacity={0.8}>
-          <Text style={styles.buttonPairText}>Share Link Instead</Text>
-        </TouchableOpacity>
-
-        <View style={styles.waitingRow}>
-          <ActivityIndicator size="small" color={colors.text.muted} />
-          <Text style={styles.waitingText}>Waiting for parent to scan...</Text>
-        </View>
-
-        <TouchableOpacity style={styles.skipButton} onPress={hideChildInvite} activeOpacity={0.8}>
-          <Text style={styles.skipButtonText}>Back</Text>
-        </TouchableOpacity>
-      </View>
+      </ScrollView>
     )
   }
 
   if (step === 4) {
     return (
       <View style={styles.container}>
-        <Text style={styles.stepLabel}>Step 4 of 4</Text>
+        <Text style={styles.stepLabel}>الخطوة 4 من 4</Text>
 
         <IconPair />
 
-        <Text style={styles.title}>Pair with your parent</Text>
+        <Text style={styles.title}>الاقتران مع والدك</Text>
         <Text style={styles.description}>
           Ask your parent to open PearGuard and tap "Add Child" on their Dashboard. Then scan the QR code they show you.
         </Text>
@@ -418,8 +291,8 @@ export default function ChildSetupScreen() {
         {pairState === 'connecting' ? (
           <View style={styles.connectingBox}>
             <ActivityIndicator size="large" color={colors.accent} />
-            <Text style={styles.connectingText}>Connecting to parent...</Text>
-            <Text style={styles.connectingSubText}>This may take up to 30 seconds.</Text>
+            <Text style={styles.connectingText}>جارٍ الاتصال بهاتف والدك...</Text>
+            <Text style={styles.connectingSubText}>قد يستغرق ذلك حتى 30 ثانية.</Text>
           </View>
         ) : (
           <>
@@ -428,17 +301,7 @@ export default function ChildSetupScreen() {
               onPress={() => { setPairError(null); setShowScanner(true) }}
               activeOpacity={0.8}
             >
-              <Text style={styles.buttonPairText}>Scan Parent's QR Code</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.skipButton}
-              onPress={showChildInvite}
-              disabled={childInviteLoading}
-              activeOpacity={0.8}
-            >
-              {childInviteLoading
-                ? <ActivityIndicator size="small" color={colors.text.muted} />
-                : <Text style={styles.skipButtonText}>No camera? Show a code for your parent to scan</Text>}
+              <Text style={styles.buttonPairText}>امسح رمز QR من هاتف والدك</Text>
             </TouchableOpacity>
           </>
         )}
@@ -455,28 +318,15 @@ export default function ChildSetupScreen() {
   const config = PERMISSION_STEPS[step as 1 | 2]
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.stepLabel}>Step {step} of {totalSteps}</Text>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
 
       {isBypassRecovery && step === 1 && (
         <View style={styles.notifyBanner}>
-          <Text style={styles.notifyText}>Your parent has been notified of this change.</Text>
+          <Text style={styles.notifyText}>تم إبلاغ والدك بهذا التغيير.</Text>
         </View>
       )}
 
-      <config.Icon />
-
-      <Text style={styles.title}>{config.title}</Text>
-      <Text style={styles.description}>{config.description}</Text>
-
-      <View style={styles.instructions}>
-        <Text style={styles.instructionsLabel}>HOW TO ENABLE</Text>
-        {config.instructions.map((line, i) => (
-          <Text key={i} style={styles.instructionLine}>
-            {i + 1}. {line}
-          </Text>
-        ))}
-      </View>
+      <StepHead step={step} total={totalSteps} config={config} />
 
       <TouchableOpacity style={styles.button} onPress={openSettings} activeOpacity={0.8}>
         <Text style={styles.buttonText}>{config.buttonLabel} →</Text>
@@ -485,32 +335,39 @@ export default function ChildSetupScreen() {
       {polling ? (
         <View style={styles.waitingRow}>
           <ActivityIndicator size="small" color={colors.text.muted} />
-          <Text style={styles.waitingText}>Waiting for permission…</Text>
+          <Text style={styles.waitingText}>بانتظار الصلاحية…</Text>
         </View>
       ) : (
-        <Text style={styles.waitingText}>Tap the button above to open Settings</Text>
+        <Text style={styles.waitingText}>اضغط الزر في الأعلى لفتح الإعدادات</Text>
       )}
-    </View>
+    </ScrollView>
   )
 }
 
 const styles = StyleSheet.create({
-  container:        { flex: 1, backgroundColor: colors.surface.base, alignItems: 'center', justifyContent: 'center', padding: spacing.xxl },
+  scroll:           { flex: 1, backgroundColor: colors.surface.base },
+  container:        { flexGrow: 1, backgroundColor: colors.surface.base, alignItems: 'center', justifyContent: 'center', padding: spacing.xxl },
+  progressHead:     { flexDirection: 'row', justifyContent: 'space-between', width: '100%', marginBottom: spacing.sm },
+  progressText:     { color: colors.text.secondary, fontSize: 12, fontFamily: fontFamily.regular },
+  progressBar:      { flexDirection: 'row', gap: 6, width: '100%', marginBottom: spacing.xl },
+  progressSeg:      { flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.border },
+  progressSegDone:  { backgroundColor: colors.primary },
+  lead:             { color: colors.text.primary, fontSize: 15, fontFamily: fontFamily.regular, textAlign: 'center', lineHeight: 22, marginBottom: spacing.base },
+  points:           { backgroundColor: colors.surface.card, borderRadius: radius.lg, paddingVertical: spacing.md, paddingHorizontal: spacing.base, gap: spacing.sm, width: '100%', marginBottom: spacing.base },
+  point:            { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  pointText:        { color: colors.text.primary, fontSize: typography.body.fontSize, fontFamily: fontFamily.regular, flex: 1 },
+  hint:             { color: colors.text.secondary, fontSize: 13, fontFamily: fontFamily.regular, textAlign: 'center', marginBottom: spacing.base },
   stepLabel:        { color: colors.text.muted, fontSize: 13, fontFamily: fontFamily.semibold, marginBottom: spacing.xl, textTransform: 'uppercase', letterSpacing: 1 },
   iconCircle:       { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.surface.tintedGreen, borderWidth: 2, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.lg },
   iconCirclePair:   { backgroundColor: colors.surface.tintedBlue, borderColor: colors.accent },
   title:            { color: colors.text.primary, fontSize: typography.heading.fontSize, fontFamily: fontFamily.light, textAlign: 'center', marginBottom: spacing.md },
-  description:      { color: colors.text.secondary, fontSize: typography.body.fontSize, fontFamily: fontFamily.regular, textAlign: 'center', lineHeight: 22, marginBottom: spacing.xl },
-  instructions:     { backgroundColor: colors.surface.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.base, width: '100%', marginBottom: spacing.xxl },
-  instructionsLabel:{ color: colors.text.muted, fontSize: 11, fontFamily: fontFamily.semibold, letterSpacing: 0.5, marginBottom: spacing.md - 2 },
-  instructionLine:  { color: colors.text.secondary, fontSize: typography.body.fontSize, fontFamily: fontFamily.regular, lineHeight: 26 },
+  description:      { color: colors.text.secondary, fontSize: 13, fontFamily: fontFamily.regular, textAlign: 'center', lineHeight: 19, marginBottom: spacing.base },
   button:           { backgroundColor: colors.surface.tintedGreen, borderWidth: 1, borderColor: colors.primary, borderRadius: radius.lg, paddingVertical: 14, paddingHorizontal: spacing.lg, width: '100%', alignItems: 'center', marginBottom: spacing.base },
   buttonText:       { color: colors.primary, fontSize: 15, fontFamily: fontFamily.semibold },
   skipButton:       { backgroundColor: 'transparent', borderRadius: radius.lg, paddingVertical: 12, paddingHorizontal: spacing.lg, width: '100%', alignItems: 'center', marginBottom: spacing.base },
   skipButtonText:   { color: colors.text.muted, fontSize: 14, fontFamily: fontFamily.regular },
   buttonPair:       { backgroundColor: colors.surface.tintedBlue, borderWidth: 1, borderColor: colors.accent, borderRadius: radius.lg, paddingVertical: 14, paddingHorizontal: spacing.lg, width: '100%', alignItems: 'center', marginBottom: spacing.base },
   buttonPairText:   { color: colors.accent, fontSize: 15, fontFamily: fontFamily.semibold },
-  qrBox:            { backgroundColor: '#ffffff', borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.xl },
   waitingRow:       { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   waitingText:      { color: colors.text.muted, fontSize: 13, fontFamily: fontFamily.regular },
   connectingBox:    { alignItems: 'center', gap: spacing.md, marginBottom: spacing.base },

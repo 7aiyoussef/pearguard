@@ -51,11 +51,12 @@ describe('pairing', () => {
     const inviteLink = buildInviteLink({
       parentPublicKey: Buffer.from(parentKp.publicKey).toString('hex'),
       swarmTopic: topic,
+      pairingSecret: 'ab'.repeat(32),
     })
 
     const childKp = generateKeypair()
     const ctx = {
-      db:        { put: jest.fn(), get: jest.fn().mockResolvedValue(null) },
+      db:        { put: jest.fn(), get: jest.fn().mockResolvedValue(null), createReadStream: jest.fn(() => emptyReadStream()) },
       identity:  childKp,
       peers:     new Map(),
       send:      jest.fn(),

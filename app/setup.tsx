@@ -12,6 +12,7 @@ import { useRouter } from 'expo-router'
 import * as DocumentPicker from 'expo-document-picker'
 import * as FileSystem from 'expo-file-system/legacy'
 import NativeIcon from './NativeIcon'
+import { RolePicture } from '../src/rn-setup-pictures'
 import { validatePin, MAX_PIN_LENGTH } from '../src/pin-rules'
 import { colors, spacing, radius, typography, fontFamily } from '../src/rn-theme'
 
@@ -38,7 +39,7 @@ export default function SetupScreen () {
   const pinAccessoryID = 'pinAccessoryDone'
 
   async function restoreFromBackup () {
-    if (!_callBare) { setError('App not ready — please wait'); return }
+    if (!_callBare) { setError('التطبيق غير جاهز بعد، انتظر قليلًا'); return }
     setError(null)
     try {
       const res = await DocumentPicker.getDocumentAsync({
@@ -48,21 +49,21 @@ export default function SetupScreen () {
       })
       if (res.canceled) return
       const asset = res.assets && res.assets[0]
-      if (!asset) { setError('No file selected.'); return }
+      if (!asset) { setError('لم يُختر ملف.'); return }
       setLoading(true)
       const content = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.UTF8 })
-      if (!content.trim()) throw new Error('Selected file is empty.')
+      if (!content.trim()) throw new Error('الملف المختار فارغ.')
       await _callBare('backup:import', { jsonString: content, allowOverwrite: true })
       setLoading(false)
       setStep('restored')
     } catch (e: any) {
-      setError(e?.message || 'Failed to restore backup.')
+      setError(e?.message || 'تعذّرت استعادة النسخة الاحتياطية.')
       setLoading(false)
     }
   }
 
   async function selectMode (mode: 'parent' | 'child') {
-    if (!_callBare) { setError('App not ready — please wait'); return }
+    if (!_callBare) { setError('التطبيق غير جاهز بعد، انتظر قليلًا'); return }
     setLoading(true)
     try {
       await _callBare('setMode', [mode])
@@ -77,7 +78,7 @@ export default function SetupScreen () {
 
   async function handleSetName () {
     if (!_callBare) return
-    if (!name.trim()) { setError('Name is required.'); return }
+    if (!name.trim()) { setError('الاسم مطلوب.'); return }
     setError(null)
     setLoading(true)
     try {
@@ -89,7 +90,7 @@ export default function SetupScreen () {
         router.replace('/child-setup')
       }
     } catch (e: any) {
-      setError(e.message || 'Failed to save name. Please try again.')
+      setError(e.message || 'تعذّر حفظ الاسم. حاول مرة أخرى.')
       setLoading(false)
     }
   }
@@ -105,7 +106,7 @@ export default function SetupScreen () {
       await _callBare('pin:set', { pin })
       router.replace('/')
     } catch (e: any) {
-      setError(e.message || 'Failed to set PIN. Please try again.')
+      setError(e.message || 'تعذّر حفظ الرمز. حاول مرة أخرى.')
       setLoading(false)
     }
   }
@@ -116,27 +117,30 @@ export default function SetupScreen () {
         <View style={[styles.iconCircle, styles.iconCircleGreen]}>
           <NativeIcon name="DownloadSimple" size={32} color={colors.primaryLight} />
         </View>
-        <Text style={styles.title}>Backup restored</Text>
+        <Text style={styles.title}>تمت استعادة النسخة</Text>
         <Text style={styles.subtitle}>
-          Your parent identity, paired children, and policies have been restored.
+          استُعيدت هويتك كوالد والأطفال المقترنون والقواعد.
           {'\n\n'}
-          Please force-close PearGuard and reopen it to finish loading the restored state.
+          أغلق التطبيق تمامًا ثم افتحه من جديد لإكمال التحميل.
         </Text>
       </View>
     )
   }
 
   if (step === 'name') {
+    // The parent usually sets up the child's phone too, so ask for the child's
+    // name there. The name is what the other phone shows for this one.
+    const forChild = selectedMode === 'child'
     return (
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.surface.base }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
           <View style={styles.container}>
-            <View style={[styles.iconCircle, styles.iconCircleGreen]}>
-              <NativeIcon name="User" size={32} color={colors.primaryLight} />
+            <View style={[styles.iconCircle, forChild ? styles.iconCircleBlue : styles.iconCircleGreen]}>
+              <NativeIcon name="User" size={32} color={forChild ? colors.accent : colors.primaryLight} />
             </View>
-            <Text style={styles.title}>What's your name?</Text>
+            <Text style={styles.title}>{forChild ? 'ما اسم طفلك؟' : 'ما اسمك؟'}</Text>
             <Text style={styles.subtitle}>
-              This name is shown to the other device when you pair.
+              {forChild ? 'يظهر هذا الاسم على هاتفك لهذا الهاتف.' : 'يظهر هذا الاسم لك على هاتف طفلك.'}
             </Text>
 
             {error && <Text style={styles.error}>{error}</Text>}
@@ -145,18 +149,18 @@ export default function SetupScreen () {
               <ActivityIndicator color={colors.primary} size="large" />
             ) : (
               <View style={styles.form}>
-                <Text style={styles.label}>Your name</Text>
+                <Text style={styles.label}>{forChild ? 'اسم الطفل' : 'اسمك'}</Text>
                 <TextInput
                   style={styles.input}
                   value={name}
                   onChangeText={(v) => { setName(v); setError(null) }}
-                  placeholder="Your name"
+                  placeholder={forChild ? 'اسمه' : 'اسمك'}
                   placeholderTextColor={colors.text.muted}
                   maxLength={30}
                   autoFocus
                 />
                 <TouchableOpacity style={styles.btnSave} onPress={handleSetName}>
-                  <Text style={styles.btnSaveText}>Continue</Text>
+                  <Text style={styles.btnSaveText}>متابعة</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -173,10 +177,10 @@ export default function SetupScreen () {
           <View style={[styles.iconCircle, styles.iconCircleGreen]}>
             <NativeIcon name="LockSimple" size={32} color={colors.primaryLight} />
           </View>
-          <Text style={styles.title}>Set Override PIN</Text>
+          <Text style={styles.title}>تعيين رمز السماح</Text>
           <Text style={styles.subtitle}>
-            Children enter this PIN on the block screen to request temporary access.
-            You can change it later in Settings.
+            يُدخل الطفل هذا الرمز على شاشة الحظر للحصول على وصول مؤقت.
+            يمكنك تغييره لاحقًا من الإعدادات.
           </Text>
 
           {error && <Text style={styles.error}>{error}</Text>}
@@ -185,7 +189,7 @@ export default function SetupScreen () {
             <ActivityIndicator color={colors.primary} size="large" />
           ) : (
             <View style={styles.form}>
-              <Text style={styles.label}>PIN (4 to {MAX_PIN_LENGTH} digits)</Text>
+              <Text style={styles.label}>الرمز (من 4 إلى {MAX_PIN_LENGTH} أرقام)</Text>
               <TextInput
                 style={styles.input}
                 value={pin}
@@ -193,14 +197,14 @@ export default function SetupScreen () {
                   setPin(v);
                   setError(null);
                 }}
-                placeholder="e.g. 1234"
+                placeholder="مثال: 1234"
                 placeholderTextColor={colors.text.muted}
                 keyboardType="numeric"
                 secureTextEntry
                 maxLength={MAX_PIN_LENGTH}
                 inputAccessoryViewID={Platform.OS === 'ios' ? pinAccessoryID : undefined}
               />
-              <Text style={styles.label}>Confirm PIN</Text>
+              <Text style={styles.label}>تأكيد الرمز</Text>
               <TextInput
                 ref={confirmPinRef}
                 style={styles.input}
@@ -210,7 +214,7 @@ export default function SetupScreen () {
                   setPinShifted(true);
                   setTimeout(() => pinScrollRef.current?.scrollToEnd({ animated: true }), 50);
                 }}
-                placeholder="Repeat PIN"
+                placeholder="أعد كتابة الرمز"
                 placeholderTextColor={colors.text.muted}
                 keyboardType="numeric"
                 secureTextEntry
@@ -218,7 +222,7 @@ export default function SetupScreen () {
                 inputAccessoryViewID={Platform.OS === 'ios' ? pinAccessoryID : undefined}
               />
               <TouchableOpacity style={styles.btnSave} onPress={handleSetPin}>
-                <Text style={styles.btnSaveText}>Save PIN</Text>
+                <Text style={styles.btnSaveText}>حفظ الرمز</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -227,7 +231,7 @@ export default function SetupScreen () {
           <InputAccessoryView nativeID={pinAccessoryID}>
             <View style={styles.accessoryBar}>
               <TouchableOpacity onPress={() => Keyboard.dismiss()} style={styles.accessoryBtn}>
-                <Text style={styles.accessoryBtnText}>Done</Text>
+                <Text style={styles.accessoryBtnText}>تم</Text>
               </TouchableOpacity>
             </View>
           </InputAccessoryView>
@@ -238,8 +242,11 @@ export default function SetupScreen () {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Welcome to PearGuard</Text>
-      <Text style={styles.subtitle}>How will you use this device?</Text>
+      <Text style={styles.title}>مرحبًا بك في Family Control</Text>
+      <Text style={[styles.subtitle, styles.subtitleRole]}>لمن هذا الهاتف؟</Text>
+
+      <RolePicture />
+      <Text style={styles.roleLead}>تضع القواعد على هاتفك، ويطبّقها هاتف طفلك حتى دون إنترنت.</Text>
 
       {error && <Text style={styles.error}>{error}</Text>}
 
@@ -249,19 +256,19 @@ export default function SetupScreen () {
         <View style={styles.buttons}>
           <TouchableOpacity style={[styles.btn, styles.btnParent]} onPress={() => selectMode('parent')}>
             <NativeIcon name="Shield" size={36} color={colors.primary} />
-            <Text style={styles.btnTitle}>I'm a Parent</Text>
-            <Text style={styles.btnSub}>Monitor and manage your child's device</Text>
+            <Text style={styles.btnTitle}>هذا هاتفي</Text>
+            <Text style={styles.btnSub}>أنا الوالد، وأضع القواعد.</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={[styles.btn, styles.btnChild]} onPress={() => selectMode('child')}>
             <NativeIcon name="User" size={36} color={colors.accent} />
-            <Text style={styles.btnTitle}>I'm a Child</Text>
-            <Text style={styles.btnSub}>This device will be monitored by a parent</Text>
+            <Text style={styles.btnTitle}>هذا هاتف طفلي</Text>
+            <Text style={styles.btnSub}>يطبّق القواعد من هاتفي.</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.restoreLink} onPress={restoreFromBackup}>
             <NativeIcon name="DownloadSimple" size={16} color={colors.text.secondary} />
-            <Text style={styles.restoreLinkText}>Restore parent from backup</Text>
+            <Text style={styles.restoreLinkText}>استعادة الوالد من نسخة احتياطية</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -273,11 +280,14 @@ const styles = StyleSheet.create({
   container:   { flex: 1, backgroundColor: colors.surface.base, alignItems: 'center', justifyContent: 'center', padding: spacing.xxl },
   title:       { color: colors.text.primary, fontSize: 26, fontFamily: fontFamily.light, marginBottom: spacing.sm, textAlign: 'center' },
   subtitle:    { color: colors.text.secondary, fontSize: typography.subheading.fontSize, fontFamily: fontFamily.regular, marginBottom: spacing.xxxl - 8, textAlign: 'center' },
+  subtitleRole:{ marginBottom: spacing.xl },
+  roleLead:    { color: colors.text.secondary, fontSize: typography.body.fontSize, fontFamily: fontFamily.regular, lineHeight: 21, marginBottom: spacing.xl, textAlign: 'center' },
   error:       { color: colors.error, fontSize: typography.body.fontSize, fontFamily: fontFamily.regular, marginBottom: spacing.base, textAlign: 'center' },
   buttons:     { width: '100%', gap: spacing.base },
   btn:         { borderRadius: radius.xl, padding: spacing.xl, alignItems: 'center', gap: spacing.md - 2 },
   iconCircle:  { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.base },
   iconCircleGreen: { backgroundColor: colors.surface.tintedGreen, borderWidth: 2, borderColor: colors.primary },
+  iconCircleBlue:  { backgroundColor: colors.surface.tintedBlue, borderWidth: 2, borderColor: colors.accent },
   btnParent:   { backgroundColor: colors.surface.tintedGreen, borderWidth: 1, borderColor: colors.primary },
   btnChild:    { backgroundColor: colors.surface.tintedBlue, borderWidth: 1, borderColor: colors.accent },
   btnTitle:    { color: colors.text.primary, fontSize: 18, fontFamily: fontFamily.semibold },

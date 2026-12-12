@@ -1,0 +1,46 @@
+# Builds a debug APK on every push to a phase1/* branch or main, and on demand.
+# Download it from the run's "Artifacts" section. Debug-signed: for testing only.
+name: Android APK
+
+on:
+  push:
+    branches: [main, 'phase1/**']
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npx jest --selectProjects node --testPathIgnorePatterns relayFallback
+
+      - name: Build worklet and UI bundles
+        run: npm run build:bare && npm run build:ui
+
+      - name: Build debug APK (phone ABIs only)
+        working-directory: android
+        run: ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: family-control-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14

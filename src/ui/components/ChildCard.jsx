@@ -11,19 +11,19 @@ const LOCK_ICON_SIZE = 20;
 function formatSeconds(seconds) {
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m`;
-  return `${seconds}s`;
+  if (h > 0) return `${h} س ${m} د`;
+  if (m > 0) return `${m} د`;
+  return `${seconds} ث`;
 }
 
 // "5m ago", "2h ago", "3d ago" for when an offline child was last connected.
 function lastSeenAgo(ts) {
   const mins = Math.floor((Date.now() - ts) / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return 'الآن';
+  if (mins < 60) return `منذ ${mins} د`;
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
+  if (hrs < 24) return `منذ ${hrs} س`;
+  return `منذ ${Math.floor(hrs / 24)} يوم`;
 }
 
 export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourId }) {
@@ -31,12 +31,8 @@ export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourI
   const {
     displayName, isOnline, currentApp, currentAppIcon, todayScreenTimeSeconds,
     bypassAlerts, pendingApprovals, pendingTimeRequests, locked, lockUntil, screenTime,
-    policyPending, leaveEffectiveAt,
+    policyPending, policyStatus, protection,
   } = child;
-
-  // The child asked to remove supervision. Nothing else on this card matters
-  // more, and the parent has until this moment to say no.
-  const leavingAt = leaveEffectiveAt > Date.now() ? leaveEffectiveAt : null;
 
   // A timed lock ends by itself, and when it ends is the one thing a parent
   // cannot work out from the lock icon alone.
@@ -49,14 +45,21 @@ export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourI
   const hasAlerts = bypassAlerts > 0 || pendingApprovals > 0 || pendingTimeRequests > 0;
   const isPaused = child.pauseUntil && Date.now() < child.pauseUntil;
 
-  let statusText = 'All good';
+  // A report older than 5 minutes is not trusted (same rule as src/protection.js).
+  const prot = protection && protection.measuredAt && Date.now() - protection.measuredAt < 5 * 60 * 1000
+    ? protection.state : 'unknown';
+
+  let statusText = 'كل شيء جيد';
   let statusColor = colors.success;
-  if (leavingAt) {
-    const hours = Math.max(1, Math.round((leavingAt - Date.now()) / 3600000));
-    statusText = `Asked to remove supervision, in ${hours}h`;
-    statusColor = colors.error;
-  } else if (lockEndsAt) {
+  if (lockEndsAt) {
     statusText = `Locked until ${new Date(lockEndsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    statusColor = colors.error;
+  } else if (prot === 'disabled') {
+    // Family Control: protection is reported separately from being connected.
+    statusText = 'الحماية مطفأة على الهاتف';
+    statusColor = colors.error;
+  } else if (policyStatus && policyStatus.status === 'failed' && policyPending) {
+    statusText = 'تعذّر تطبيق القواعد على الهاتف';
     statusColor = colors.error;
   } else if (pendingApprovals > 0) {
     statusText = `${pendingApprovals} pending approval${pendingApprovals > 1 ? 's' : ''}`;
@@ -66,13 +69,22 @@ export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourI
     statusColor = colors.error;
   } else if (isPaused) {
     // Free-time / holiday pause — surface it so a parent sees enforcement is off.
-    statusText = 'Free time (protection paused)';
+    statusText = 'وقت حر (الحماية متوقفة مؤقتًا)';
     statusColor = colors.secondary;
   } else if (policyPending) {
     // The child has not confirmed the rules we hold. A parent who changes a rule
     // while the phone is off used to get no signal at all, and "All good" over a
     // change that has not landed is the worst of the options.
-    statusText = `Waiting for ${displayName}'s phone`;
+    statusText = policyStatus && policyStatus.status === 'received'
+      ? `وصلت القواعد ولم تُطبَّق بعد`
+      : `Waiting for ${displayName}'s phone`;
+    statusColor = colors.text.secondary;
+  } else if (prot === 'degraded') {
+    statusText = 'الحماية محدودة على الهاتف';
+    statusColor = colors.secondary;
+  } else if (prot !== 'healthy') {
+    // Never "All good" without a recent report that protection is working.
+    statusText = 'حالة الحماية غير معروفة';
     statusColor = colors.text.secondary;
   }
 
@@ -90,7 +102,7 @@ export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourI
         position: 'relative',
       }}
       onClick={onPress}
-      aria-label={`Open ${displayName}`}
+      aria-label={`فتح ${displayName}`}
       data-tour-id={tourId}
     >
       <div style={{
@@ -100,14 +112,14 @@ export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourI
         {onGrant && (
           <div
             role="button"
-            aria-label={`Grant bonus time to ${displayName}`}
+            aria-label={`منح وقت إضافي لـ${displayName}`}
             onClick={(e) => { e.stopPropagation(); onGrant(); }}
           >
             <Icon name="Clock" size={LOCK_ICON_SIZE} color={colors.text.muted} />
           </div>
         )}
         <div
-          aria-label={locked ? `Unlock ${displayName}` : `Lock ${displayName}`}
+          aria-label={locked ? `فتح ${displayName}` : `قفل ${displayName}`}
           onClick={(e) => { e.stopPropagation(); onLockToggle(); }}
         >
           <Icon
@@ -158,7 +170,7 @@ export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourI
         </span>
         {!isOnline && child.lastSeen ? (
           <span style={{ ...typography.caption, color: colors.text.muted, whiteSpace: 'nowrap', flexShrink: 0 }}>
-            seen {lastSeenAgo(child.lastSeen)}
+            آخر اتصال {lastSeenAgo(child.lastSeen)}
           </span>
         ) : null}
       </div>
@@ -172,9 +184,9 @@ export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourI
       <div style={{ display: 'flex', justifyContent: 'space-between', ...typography.caption, color: colors.text.secondary }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: `${spacing.xs}px` }}>
           {currentAppIcon && <img src={`data:image/webp;base64,${currentAppIcon}`} style={{ width: '16px', height: '16px', borderRadius: '3px' }} />}
-          {currentApp || 'No active app'}
+          {currentApp || 'لا يوجد تطبيق مفتوح'}
         </span>
-        <span>{formatSeconds(todayScreenTimeSeconds || 0)} today</span>
+        <span>{formatSeconds(todayScreenTimeSeconds || 0)} اليوم</span>
       </div>
       {hasBudget && (
         <div style={{
@@ -182,9 +194,9 @@ export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourI
           ...typography.caption,
           color: timeLeft === 0 ? colors.error : colors.text.secondary,
         }}>
-          <span>Screen time left</span>
+          <span>وقت الشاشة المتبقي</span>
           <span style={{ fontWeight: '600', color: timeLeft === 0 ? colors.error : colors.primary }}>
-            {timeLeft === 0 ? 'None left' : formatSeconds(timeLeft)}
+            {timeLeft === 0 ? 'انتهى' : formatSeconds(timeLeft)}
             {screenTime.bonusSeconds > 0 ? ` (+${formatSeconds(screenTime.bonusSeconds)} granted)` : ''}
           </span>
         </div>

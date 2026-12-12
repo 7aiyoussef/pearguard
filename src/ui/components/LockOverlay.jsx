@@ -18,7 +18,7 @@ export default function LockOverlay({ parentName }) {
         Device locked{parentName ? ` by ${parentName}` : ''}
       </h2>
       <p style={{ ...typography.body, color: colors.text.secondary, marginTop: `${spacing.sm}px` }}>
-        Contact your parent to unlock
+        تواصل مع والدك لفتح الهاتف
       </p>
     </div>
   );

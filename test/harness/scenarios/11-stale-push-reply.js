@@ -1,7 +1,8 @@
 // A parent whose copy of the rules has fallen behind the child's (a stale UI
-// snapshot written back, or a regression) pushes an older version. The child
-// must answer with its current copy so the parent is brought current in one
-// round trip, instead of silently dropping that push and every later one.
+// snapshot written back, or an old backup restored) pushes an older revision.
+// Family Control: the parent is the only author. The child rejects the stale
+// revision and reports the revision it holds; the parent re-issues its intended
+// policy above it, so the parent's latest edit is what ends up enforced.
 module.exports = {
   name: 'stale-push-reply',
   async run (lib, log) {
@@ -45,20 +46,20 @@ module.exports = {
       log('parent wrote the stale snapshot back as v' + staleV)
       if (!(staleV < childV)) throw new Error('setup: expected the parent to fall behind the child')
 
-      // The child must answer with its current copy and the parent must take it.
       const deadline = Date.now() + 15000
-      let parentV = staleV
+      let childNow = {}
       while (Date.now() < deadline) {
-        parentV = (await call(parent, 'policy:get', { childPublicKey: childPub })).version
-        if (parentV === childV) break
+        childNow = ((await call(child, 'policy:getCurrent')).policy || {})
+        if (childNow.version > childV) break
         await new Promise((r) => setTimeout(r, 500))
       }
-      const updated = parent.events.slice(mark).some((m) => m.event === 'policy:updated')
-      log('parent caught up to v' + parentV + ' (child v' + childV + '), policy:updated event:', updated)
-      if (parentV !== childV) throw new Error('parent still at v' + parentV + ' while child holds v' + childV)
-      if (!updated) throw new Error('parent UI was not told the rules changed')
-      const childNow = ((await call(child, 'policy:getCurrent')).policy || {})
-      if (childNow.version !== childV) throw new Error('child version moved unexpectedly to v' + childNow.version)
+      const parentNow = await call(parent, 'policy:get', { childPublicKey: childPub })
+      const rejected = parent.events.slice(mark).some((m) => m.event === 'policy:rejected')
+      log('child moved to v' + childNow.version + ', parent at v' + parentNow.version + ', rejection seen:', rejected)
+      if (!rejected) throw new Error('parent was not told its revision was stale')
+      if (!(childNow.version > childV)) throw new Error('child never received the re-issued policy')
+      if (parentNow.version !== childNow.version) throw new Error('parent v' + parentNow.version + ' != child v' + childNow.version)
+      if (childNow.apps['com.a'].status !== 'blocked') throw new Error('child is not enforcing the parent\'s latest edit')
     } finally {
       teardown([parent, child])
     }

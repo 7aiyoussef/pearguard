@@ -6,7 +6,6 @@ jest.mock('../components/AppsTab.jsx', () => () => null);
 jest.mock('../components/ActivityTab.jsx', () => () => null);
 jest.mock('../components/RulesTab.jsx', () => () => null);
 jest.mock('../components/AdvancedTab.jsx', () => () => null);
-jest.mock('../components/UsageReports.jsx', () => () => null);
 
 import ChildDetail from '../components/ChildDetail.jsx';
 
@@ -23,10 +22,10 @@ test('starts a free-time pause with a future pauseUntil', async () => {
   const before = Date.now();
   render(<ChildDetail child={child} onBack={() => {}} />);
 
-  fireEvent.click(screen.getByLabelText('Pause protection'));
-  expect(screen.getByText(/Pause protection for Kiddo\?/i)).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('إيقاف الحماية مؤقتًا'));
+  expect(screen.getByText(/إيقاف الحماية مؤقتًا لـKiddo؟/i)).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: '2 hours' }));
+  fireEvent.click(screen.getByRole('button', { name: 'ساعتان' }));
 
   await waitFor(() => {
     expect(window.callBare).toHaveBeenCalledWith('policy:setPause', expect.objectContaining({
@@ -45,10 +44,10 @@ test('when already paused, offers to resume protection (pauseUntil 0)', async ()
   render(<ChildDetail child={paused} onBack={() => {}} />);
 
   // The header affordance reflects the active pause.
-  fireEvent.click(screen.getByLabelText('Free time active'));
-  expect(screen.getByText(/Kiddo is on free time/i)).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('الوقت الحر مفعّل'));
+  expect(screen.getByText(/Kiddo في وقت حر/i)).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: /Resume protection now/i }));
+  fireEvent.click(screen.getByRole('button', { name: /إعادة الحماية الآن/i }));
   await waitFor(() => {
     expect(window.callBare).toHaveBeenCalledWith('policy:setPause', { childPublicKey: 'childpk', pauseUntil: 0 });
   });

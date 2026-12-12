@@ -26,12 +26,24 @@ function respawn (base) {
     stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
   })
   const inst = Object.assign(base, { child, events: [], pending: new Map(), waiters: [], exited: null })
+  // Simulated native layer on by default; set inst.nativeSim = null (no native)
+  // or { fail: 'persist_failed' } / { accessibility: false } per scenario.
+  if (!('nativeSim' in base)) inst.nativeSim = { accessibility: true, serviceConnected: true }
   child.on('message', (m) => {
     const msg = m && m.out
     if (!msg) return
     if (msg.type === 'response') {
       const p = inst.pending.get(msg.id)
       if (p) { inst.pending.delete(msg.id); msg.error ? p.reject(new Error(msg.error)) : p.resolve(msg.result) }
+    } else if (msg.method === 'native:applyPolicy' && inst.nativeSim) {
+      // SIMULATED Android native layer (UsageStatsModule.applyPolicy). This
+      // proves the worklet protocol only, never that Android enforces anything.
+      const { version, hash } = msg.args || {}
+      const sim = inst.nativeSim
+      setTimeout(() => {
+        const result = sim.fail ? { ok: false, error: sim.fail } : { ok: true, accessibility: sim.accessibility !== false, serviceConnected: sim.serviceConnected !== false, usageStats: true, appliedAt: Date.now() }
+        try { inst.child.send({ in: { method: 'native:policyResult', args: { version, hash, ...result }, id: 0 } }) } catch (_e) {}
+      }, 20)
     } else if (msg.type === 'event') {
       inst.events.push(msg)
       inst.waiters = inst.waiters.filter((w) => { if (w.match(msg)) { w.resolve(msg); return false } return true })
@@ -61,7 +73,7 @@ function waitEvent (inst, match, timeout = 60000) {
 }
 
 function init (inst, debug = false) {
-  inst.child.send({ in: { method: 'init', dataDir: inst.dataDir, debug } })
+  inst.child.send({ in: { method: 'init', dataDir: inst.dataDir, debug, ...(inst.storageKey !== undefined && { storageKey: inst.storageKey }) } })
   return waitEvent(inst, (m) => m.event === 'ready', 20000)
 }
 

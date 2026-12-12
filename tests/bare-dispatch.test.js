@@ -7,7 +7,7 @@
 global.BareKit = { IPC: { write: jest.fn(), on: jest.fn() } }
 
 // We require the dispatch logic indirectly by extracting it.
-const { createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, replayActiveGrants, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, isRequestUnanswered, expireUnansweredRequests, handleRequestResolved, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, handleIncomingAppInstalled, handleIncomingAppsSync, handleIncomingTimeRequest, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, dailyTotalsSignature, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, groupSessionsByLocalDate, pruneStaleKeys } = require('../src/bare-dispatch')
+const { createDispatch, lapseUndeliveredGrants, pruneRuleArchives, dateStrInZone, childZoneOffset, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, replayActiveGrants, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, isRequestUnanswered, expireUnansweredRequests, handleRequestResolved, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, handleIncomingAppInstalled, handleIncomingAppsSync, handleIncomingTimeRequest, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, dailyTotalsSignature, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, groupSessionsByLocalDate, pruneStaleKeys } = require('../src/bare-dispatch')
 const sodium = require('sodium-native')
 
 describe('bare dispatch', () => {
@@ -96,11 +96,12 @@ describe('bare dispatch', () => {
 
       expect(mockDb.put).toHaveBeenCalledWith('policy', payload)
 
-      // native:setPolicy must come first so the native module receives the policy
-      // before the WebView reacts to policy:updated.
+      // native:applyPolicy must come first so the native module receives the policy
+      // before the WebView reacts to policy:updated. It carries the revision and
+      // hash so the native result can be matched to it (truthful Applied).
       expect(mockSend.mock.calls[0]).toEqual([{
-        method: 'native:setPolicy',
-        args: { json: JSON.stringify(payload) },
+        method: 'native:applyPolicy',
+        args: { json: JSON.stringify(payload), version: 1, hash: expect.stringMatching(/^[0-9a-f]{64}$/) },
       }])
       expect(mockSend.mock.calls[1]).toEqual([{
         type: 'event',
@@ -848,38 +849,22 @@ describe('bare dispatch', () => {
       }
     }
 
-    test('a capability failure is not shown as a bypass attempt', async () => {
+    test('a service the phone stopped is not shown as a bypass attempt', async () => {
       const db = makeAlertDb([{
         id: 'bypass:1', type: 'bypass', timestamp: Date.now(),
-        reason: 'linux:extension-not-loaded',
-        appDisplayName: 'linux:extension-not-loaded',   // the raw slug, as stored
+        reason: 'accessibility_not_connected',
+        appDisplayName: 'accessibility_not_connected',   // the raw slug, as stored
         childPublicKey: 'pk-child', childDisplayName: 'Ben',
       }])
       const dispatch = createDispatch({ db, send: jest.fn(), getMode: () => 'parent', sendToPeer: jest.fn() })
 
       const [alert] = await dispatch('alerts:list', { childPublicKey: 'pk-child' })
       expect(alert.type).toBe('enforcement_off')
-      expect(alert.appDisplayName).not.toMatch(/^linux:/)
       expect(alert.appDisplayName).toMatch(/Ben/)
-      expect(alert.body).toMatch(/log out/i)
+      expect(alert.body).toMatch(/ليس من فعل Ben/)
     })
 
     test('real tampering is still typed as a bypass and still names what they did', async () => {
-      const db = makeAlertDb([{
-        id: 'bypass:2', type: 'bypass', timestamp: Date.now(),
-        reason: 'linux:extension-disabled',
-        appDisplayName: 'linux:extension-disabled',
-        childPublicKey: 'pk-child', childDisplayName: 'Ben',
-      }])
-      const dispatch = createDispatch({ db, send: jest.fn(), getMode: () => 'parent', sendToPeer: jest.fn() })
-
-      const [alert] = await dispatch('alerts:list', { childPublicKey: 'pk-child' })
-      expect(alert.type).toBe('bypass')
-      expect(alert.appDisplayName).toMatch(/Ben/)
-      expect(alert.body).toMatch(/turned off/i)
-    })
-
-    test('an Android reason keeps its meaning', async () => {
       const db = makeAlertDb([{
         id: 'bypass:3', type: 'bypass', timestamp: Date.now(),
         reason: 'accessibility_disabled',
@@ -890,7 +875,8 @@ describe('bare dispatch', () => {
 
       const [alert] = await dispatch('alerts:list', { childPublicKey: 'pk-child' })
       expect(alert.type).toBe('bypass')
-      expect(alert.body).toMatch(/Accessibility Service/)
+      expect(alert.appDisplayName).toMatch(/Ben/)
+      expect(alert.body).toMatch(/تسهيلات الاستخدام/)
     })
   })
 
@@ -2027,8 +2013,8 @@ describe('bare dispatch', () => {
       expect(saved.version).toBe(2)
 
       expect(mockSendToPeer).toHaveBeenCalledWith('noise1', expect.objectContaining({
-        type: 'app:decision',
-        payload: expect.objectContaining({ packageName: 'com.example.app', decision: 'allowed' }),
+        type: 'policy:update',
+        payload: expect.objectContaining({ version: 2, apps: { 'com.example.app': { status: 'allowed' } } }),
       }))
     })
 
@@ -2505,7 +2491,7 @@ describe('bare dispatch', () => {
 
       expect(requestRows(db)[0].status).toBe('approved')
       expect(db._stored['policy:childpk1'].apps['com.mojang'].status).toBe('allowed')
-      expect(sendToPeer).toHaveBeenCalledWith('noise-abc', expect.objectContaining({ type: 'app:decision' }))
+      expect(sendToPeer).toHaveBeenCalledWith('noise-abc', expect.objectContaining({ type: 'policy:update' }))
     })
 
     test('a batch sync raises one request per new app, and none at first pairing', async () => {
@@ -2694,65 +2680,6 @@ describe('bare dispatch', () => {
       return { db, stored, identity, sendToPeer: jest.fn(), send: jest.fn(), peers: new Map() }
     }
 
-    test('rules:export then rules:import:preview produces an installed-scoped diff', async () => {
-      const ctx = makeCtx()
-      const childA = 'aa'.repeat(32)
-      const childB = 'bb'.repeat(32)
-      ctx.stored['policy:' + childA] = {
-        childPublicKey: childA, version: 1,
-        apps: {
-          'com.x': { status: 'blocked', appName: 'X', addedAt: 1 }, // installed on B, status differs -> changed
-          'com.z': { status: 'blocked', appName: 'Z', addedAt: 1 }, // not installed on B -> skipped
-        },
-        schedules: [], pinHash: 'A', locked: false, lockMessage: ''
-      }
-      ctx.stored['policy:' + childB] = {
-        childPublicKey: childB, version: 1,
-        apps: { 'com.x': { status: 'allowed', appName: 'X', addedAt: 1 } }, // com.x installed on B
-        schedules: [], pinHash: 'B', locked: false, lockMessage: ''
-      }
-      const dispatch = createDispatch(ctx)
-      const { json } = await dispatch('rules:export', { childPubKey: childA })
-      const preview = await dispatch('rules:import:preview', { jsonString: json, targetChildPubKey: childB })
-      expect(preview.sourceChildPubKey).toBe(childA)
-      // Import is intersect-scoped to apps installed on the target and never removes apps:
-      // com.x is installed on B with a different status -> changed; com.z isn't installed on B -> skipped.
-      expect(preview.appsChanged).toEqual([{ packageName: 'com.x', appName: 'X' }])
-      expect(preview.appsSkipped).toEqual([{ packageName: 'com.z', appName: 'Z' }])
-      expect(preview.appsAdded).toEqual([])
-      expect(preview.appsRemoved).toEqual([])
-    })
-
-    test('rules:import:apply preserves target pinHash and locked', async () => {
-      const ctx = makeCtx()
-      const childA = 'aa'.repeat(32)
-      const childB = 'bb'.repeat(32)
-      ctx.stored['policy:' + childA] = {
-        childPublicKey: childA, version: 1,
-        apps: { 'com.x': { status: 'blocked', appName: 'X', addedAt: 1 } },
-        schedules: [{ label: 'N', days: [0], start: '21:00', end: '07:00', exemptApps: [] }],
-        pinHash: 'A', locked: false, lockMessage: ''
-      }
-      ctx.stored['policy:' + childB] = {
-        childPublicKey: childB, version: 5,
-        // com.x must be installed on the target for the intersect-scoped import to apply its rule
-        apps: { 'com.x': { status: 'allowed', appName: 'X', addedAt: 1 } }, schedules: [],
-        pinHash: 'KEEPME', locked: true, lockMessage: 'hi'
-      }
-      ctx.stored['peers:' + childB] = { publicKey: childB, noiseKey: 'nk' }
-      const dispatch = createDispatch(ctx)
-      const { json } = await dispatch('rules:export', { childPubKey: childA })
-      await dispatch('rules:import:apply', { jsonString: json, targetChildPubKey: childB })
-      const written = ctx.stored['policy:' + childB]
-      expect(written.pinHash).toBe('KEEPME')
-      expect(written.locked).toBe(true)
-      expect(written.lockMessage).toBe('hi')
-      expect(written.apps['com.x']).toBeDefined()
-      expect(written.schedules).toHaveLength(1)
-      expect(written.version).toBe(6)
-      expect(ctx.sendToPeer).toHaveBeenCalledWith('nk', expect.objectContaining({ type: 'policy:update' }))
-    })
-
     test('backup:export then backup:import round-trips on fresh ctx', async () => {
       const ctxA = makeCtx()
       const childA = 'aa'.repeat(32)
@@ -2783,7 +2710,7 @@ describe('bare dispatch', () => {
       const { json } = await dispatchA('backup:export', {})
       const ctxB = makeCtx() // already has its own identity
       const dispatchB = createDispatch(ctxB)
-      await expect(dispatchB('backup:import', { jsonString: json })).rejects.toThrow(/not fresh/)
+      await expect(dispatchB('backup:import', { jsonString: json })).rejects.toThrow(/مُعدّ مسبقًا/)
     })
   })
 })
@@ -3231,7 +3158,7 @@ describe('app icons stay out of policy pushes', () => {
     expect(stripAppIcons({ version: 1 })).toEqual({ version: 1 })
   })
 
-  test('handlePolicyUpdate stores, hands native and relays the policy without icons', async () => {
+  test('handlePolicyUpdate stores and hands native the policy without icons', async () => {
     const stored = {}
     const db = {
       put: jest.fn(async (k, v) => { stored[k] = v }),
@@ -3245,13 +3172,11 @@ describe('app icons stay out of policy pushes', () => {
     await handlePolicyUpdate(payload, db, send, sendToAllParents, 'parent1')
 
     expect(stored.policy.apps.a).toEqual({ status: 'blocked' })
-    const native = send.mock.calls.find(([m]) => m.method === 'native:setPolicy')[0]
+    const native = send.mock.calls.find(([m]) => m.method === 'native:applyPolicy')[0]
     expect(native.args.json).not.toContain(ICON)
     expect(JSON.parse(native.args.json).apps.a).toEqual({ status: 'blocked' })
-    const relayed = sendToAllParents.mock.calls.map(([m]) => m).find((m) => m.type === 'policy:update')
-    expect(relayed.type).toBe('policy:update')
-    expect(relayed.payload.apps.a).toEqual({ status: 'blocked' })
-    expect(relayed.payload.apps.b).toEqual({ status: 'allowed' })
+    // One parent per child: nothing is relayed to other parents.
+    expect(sendToAllParents.mock.calls.find(([m]) => m.type === 'policy:update')).toBeUndefined()
   })
 
   test('child app:installed relays the icon to parents but keeps it out of its own policy', async () => {
@@ -3434,8 +3359,8 @@ describe('a stale push gets the child\'s current policy back', () => {
     }
   }
 
-  test('older version: nothing stored, current copy sent to the sender without icons', async () => {
-    const current = { childPublicKey: 'c1', version: 9, apps: { a: { status: 'allowed', iconBase64: 'AAAA' } }, settings: { autoApproveNewApps: true } }
+  test('older version: nothing stored, the sender is told which revision the child holds', async () => {
+    const current = { childPublicKey: 'c1', version: 9, apps: { a: { status: 'allowed' } } }
     const db = makeDb({ policy: current })
     const send = jest.fn()
     const reply = jest.fn()
@@ -3445,12 +3370,8 @@ describe('a stale push gets the child\'s current policy back', () => {
     expect(reply).toHaveBeenCalledTimes(1)
     const [to, msg] = reply.mock.calls[0]
     expect(to).toBe('parent1')
-    expect(msg.type).toBe('policy:update')
-    expect(msg.payload.version).toBe(9)
-    expect(msg.payload.apps.a).toEqual({ status: 'allowed' })
-    expect(msg.payload.settings).toEqual({ autoApproveNewApps: true })
-    // and the parent side takes it, since it is strictly newer than what it pushed
-    expect(shouldAcceptRelayedPolicy({ version: 7 }, msg.payload)).toBe(true)
+    expect(msg.type).toBe('policy:ack')
+    expect(msg.payload).toMatchObject({ version: 7, status: 'rejected', reason: 'stale_revision', currentVersion: 9 })
   })
 
   test('a reply failure is swallowed and the stale push still ignored', async () => {
@@ -3460,12 +3381,12 @@ describe('a stale push gets the child\'s current policy back', () => {
     expect(db.put).not.toHaveBeenCalled()
   })
 
-  test('equal or newer versions are stored as before and send nothing back', async () => {
+  test('equal or newer versions are stored and only acknowledged as Received', async () => {
     const db = makeDb({ policy: { childPublicKey: 'c1', version: 9, apps: {} } })
     const reply = jest.fn()
     await handlePolicyUpdate({ childPublicKey: 'c1', version: 9, apps: { b: { status: 'blocked' } } }, db, jest.fn(), jest.fn(), 'parent1', reply)
     await handlePolicyUpdate({ childPublicKey: 'c1', version: 10, apps: { b: { status: 'allowed' } } }, db, jest.fn(), jest.fn(), 'parent1', reply)
-    expect(reply).not.toHaveBeenCalled()
+    expect(reply.mock.calls.map(([, m]) => m.payload.status)).toEqual(['received', 'received'])
     expect(db._stored.policy.version).toBe(10)
   })
 
@@ -3793,18 +3714,14 @@ describe('the parent can tell whether the rules reached the phone', () => {
     expect(db._stored['policyAck:kid']).toEqual({ version: 5, at: 3000 })
   })
 
-  test('the child confirms every policy it stores, to every parent', async () => {
+  test('the child acknowledges a stored policy as Received only, to the sender', async () => {
     const db = makeDb({})
     const sendToAllParents = jest.fn()
-    await handlePolicyUpdate({ childPublicKey: 'kid', version: 7, apps: {} }, db, jest.fn(), sendToAllParents, 'parent1')
-    const acks = sendToAllParents.mock.calls.filter(([m]) => m.type === 'policy:ack')
-    expect(acks).toHaveLength(1)
-    expect(acks[0][0].payload.version).toBe(7)
-    // The relay to co-parents excludes the sender, which is why it cannot double
-    // as the confirmation: the parent waiting is the one it skips.
-    const relay = sendToAllParents.mock.calls.find(([m]) => m.type === 'policy:update')
-    expect(relay[1]).toBe('parent1')
-    expect(acks[0][1]).toBeUndefined()
+    const reply = jest.fn()
+    await handlePolicyUpdate({ childPublicKey: 'kid', version: 7, apps: {} }, db, jest.fn(), sendToAllParents, 'parent1', reply)
+    // Applied is only sent after Android confirms (native:policyResult).
+    expect(sendToAllParents.mock.calls.filter(([m]) => m.type === 'policy:ack')).toHaveLength(0)
+    expect(reply).toHaveBeenCalledWith('parent1', expect.objectContaining({ type: 'policy:ack', payload: expect.objectContaining({ version: 7, status: 'received' }) }))
   })
 
   test('a stale push is not confirmed, so the parent stays marked as waiting', async () => {
@@ -4051,148 +3968,6 @@ describe('the app catalogue is only sent to a parent that needs it', () => {
       expect(r.iconsRequested).toBeUndefined()
       expect(iconAsks(ctx.send)).toBe(0)
     })
-  })
-})
-
-describe('a child device can free itself, but only slowly and with the PIN', () => {
-  const HOUR = 60 * 60 * 1000
-  const DAY = 24 * HOUR
-  const sodium = require('sodium-native')
-  const hashOf = (pin) => {
-    const b = Buffer.alloc(sodium.crypto_generichash_BYTES)
-    sodium.crypto_generichash(b, Buffer.from(pin))
-    return b.toString('hex')
-  }
-  function makeDb (stored = {}) {
-    return {
-      put: jest.fn(async (k, v) => { stored[k] = v }),
-      get: jest.fn(async (k) => stored[k] !== undefined ? { value: JSON.parse(JSON.stringify(stored[k])) } : null),
-      del: jest.fn(async (k) => { delete stored[k] }),
-      createReadStream: jest.fn(async function * ({ gt, lt } = {}) {
-        for (const [key, value] of Object.entries(stored)) {
-          if (gt !== undefined && !(key > gt)) continue
-          if (lt !== undefined && !(key < lt)) continue
-          yield { key, value: JSON.parse(JSON.stringify(value)) }
-        }
-      }),
-      _stored: stored,
-    }
-  }
-  const policy = { apps: {}, pinHashes: { dad: hashOf('1234'), mum: hashOf('9876') } }
-  const childCtx = (stored) => {
-    const db = makeDb(stored)
-    return { db, send: jest.fn(), sendToAllParents: jest.fn(), sodium, mode: 'child', getMode: () => 'child', onLeaveDue: jest.fn() }
-  }
-
-  test('verifyParentPin accepts any parent PIN, including the pre-co-parent field', () => {
-    expect(verifyParentPin(policy, '1234', sodium)).toBe(true)
-    expect(verifyParentPin(policy, '9876', sodium)).toBe(true)
-    expect(verifyParentPin(policy, '0000', sodium)).toBe(false)
-    expect(verifyParentPin(policy, '', sodium)).toBe(false)
-    expect(verifyParentPin({ pinHash: hashOf('4321') }, '4321', sodium)).toBe(true)
-    expect(verifyParentPin({ apps: {} }, '1234', sodium)).toBe(false)
-    expect(verifyParentPin(null, '1234', sodium)).toBe(false)
-  })
-
-  test('a wrong PIN schedules nothing', async () => {
-    const ctx = childCtx({ policy })
-    const res = await createDispatch(ctx)('leave:request', { pin: '0000' })
-    // lockedForMs is 0 while free attempts remain; the ladder has its own tests.
-    expect(res).toEqual({ ok: false, reason: 'wrong-pin', lockedForMs: 0 })
-    expect(ctx.db._stored.leaveScheduled).toBeUndefined()
-    expect(ctx.sendToAllParents).not.toHaveBeenCalled()
-  })
-
-  test('the right PIN schedules a leave a day out and tells the parents', async () => {
-    const ctx = childCtx({ policy })
-    const res = await createDispatch(ctx)('leave:request', { pin: '1234' })
-    expect(res.ok).toBe(true)
-    expect(res.effectiveAt - res.requestedAt).toBe(DAY)
-    expect(ctx.db._stored.leaveScheduled).toMatchObject({ observedMs: 0 })
-    expect(ctx.sendToAllParents).toHaveBeenCalledWith(expect.objectContaining({ type: 'leave:scheduled' }))
-    // Asking twice does not restart or stack the countdown.
-    const again = await createDispatch(ctx)('leave:request', { pin: '1234' })
-    expect(again.effectiveAt).toBe(res.effectiveAt)
-  })
-
-  test('the countdown does not fire early, and a jumped clock alone will not do it', async () => {
-    const requestedAt = Date.now() - 2 * DAY
-    // Wall clock says the day has passed, but the device barely ran.
-    const db = makeDb({ leaveScheduled: { requestedAt, effectiveAt: requestedAt + DAY, observedMs: 5 * 60000, lastTickAt: Date.now() - 1000 } })
-    expect(await advanceScheduledLeave(db, Date.now())).toBe('pending')
-    // One tick can only ever add the cap, so no single jump fills the budget.
-    const before = db._stored.leaveScheduled.observedMs
-    await advanceScheduledLeave(db, Date.now() + DAY)
-    expect(db._stored.leaveScheduled.observedMs - before).toBeLessThanOrEqual(5 * 60000)
-  })
-
-  test('once the day has passed AND the device has really run, it commits', async () => {
-    const requestedAt = Date.now() - 2 * DAY
-    const db = makeDb({ leaveScheduled: { requestedAt, effectiveAt: requestedAt + DAY, observedMs: HOUR, lastTickAt: Date.now() - 1000 } })
-    expect(await advanceScheduledLeave(db, Date.now())).toBe('commit')
-  })
-
-  test('a clock wound backwards neither credits time nor cancels the leave', async () => {
-    const requestedAt = Date.now()
-    const db = makeDb({ leaveScheduled: { requestedAt, effectiveAt: requestedAt + DAY, observedMs: 1000, lastTickAt: requestedAt } })
-    expect(await advanceScheduledLeave(db, requestedAt - DAY)).toBe('pending')
-    expect(db._stored.leaveScheduled.observedMs).toBe(1000)
-    expect(db._stored.leaveScheduled.effectiveAt).toBe(requestedAt + DAY)
-  })
-
-  test('no leave scheduled means the tick does nothing at all', async () => {
-    const db = makeDb({})
-    expect(await advanceScheduledLeave(db, Date.now())).toBe(null)
-    expect(db.put).not.toHaveBeenCalled()
-  })
-
-  test('the heartbeat commits a due leave through the host, and only once it is due', async () => {
-    const requestedAt = Date.now() - 2 * DAY
-    const due = childCtx({ policy, identity: { publicKey: 'kid' }, leaveScheduled: { requestedAt, effectiveAt: requestedAt + DAY, observedMs: HOUR, lastTickAt: Date.now() - 1000 } })
-    await createDispatch(due)('heartbeat:send', {})
-    expect(due.onLeaveDue).toHaveBeenCalledTimes(1)
-    const notDue = childCtx({ policy, identity: { publicKey: 'kid' }, leaveScheduled: { requestedAt: Date.now(), effectiveAt: Date.now() + DAY, observedMs: 0, lastTickAt: Date.now() } })
-    await createDispatch(notDue)('heartbeat:send', {})
-    expect(notDue.onLeaveDue).not.toHaveBeenCalled()
-  })
-
-  test('cancelling needs the PIN too, so a child cannot undo a parent cancel blind', async () => {
-    const ctx = childCtx({ policy, leaveScheduled: { requestedAt: 1, effectiveAt: 2 } })
-    expect(await createDispatch(ctx)('leave:cancel', { pin: '0000' })).toEqual({ ok: false, reason: 'wrong-pin' })
-    expect(ctx.db._stored.leaveScheduled).toBeDefined()
-    expect(await createDispatch(ctx)('leave:cancel', { pin: '9876' })).toEqual({ ok: true })
-    expect(ctx.db._stored.leaveScheduled).toBeUndefined()
-    expect(ctx.sendToAllParents).toHaveBeenCalledWith(expect.objectContaining({ type: 'leave:cancelled' }))
-  })
-
-  test('leave:status reports the countdown for the child screen', async () => {
-    const ctx = childCtx({ policy })
-    expect(await createDispatch(ctx)('leave:status', {})).toEqual({ scheduled: false, lockedForMs: 0 })
-    await createDispatch(ctx)('leave:request', { pin: '1234' })
-    const st = await createDispatch(ctx)('leave:status', {})
-    expect(st.scheduled).toBe(true)
-    expect(st.msRemaining).toBeGreaterThan(DAY - 60000)
-    expect(st.observedRequiredMs).toBe(HOUR)
-  })
-
-  test('a parent device refuses to schedule its own leave', async () => {
-    const ctx = { db: makeDb({ policy }), send: jest.fn(), sodium, mode: 'parent', getMode: () => 'parent' }
-    await expect(createDispatch(ctx)('leave:request', { pin: '1234' })).rejects.toThrow('child-only')
-  })
-
-  test('the parent can call it off, and sees it on the child card until then', async () => {
-    const db = makeDb({
-      'peers:kid': { publicKey: 'kid', displayName: 'Sam', noiseKey: 'n1' },
-      'leavePending:kid': { effectiveAt: Date.now() + DAY },
-    })
-    const ctx = { db, send: jest.fn(), sendToPeer: jest.fn(), peers: new Map(), mode: 'parent', getMode: () => 'parent' }
-    const dispatch = createDispatch(ctx)
-    const listed = await dispatch('children:list', {})
-    expect(listed[0].leaveEffectiveAt).toBeGreaterThan(Date.now())
-    await dispatch('child:cancelLeave', { childPublicKey: 'kid' })
-    expect(ctx.sendToPeer).toHaveBeenCalledWith('n1', { type: 'leave:cancel', payload: {} })
-    expect(db._stored['leavePending:kid']).toBeUndefined()
-    expect((await dispatch('children:list', {}))[0].leaveEffectiveAt).toBe(0)
   })
 })
 
@@ -4549,91 +4324,6 @@ describe('unpairing keeps the rules instead of throwing them away', () => {
   })
 })
 
-describe('guessing at the leave screen costs the same as guessing at the block screen', () => {
-  const sodium = require('sodium-native')
-  const hashOf = (pin) => {
-    const b = Buffer.alloc(sodium.crypto_generichash_BYTES)
-    sodium.crypto_generichash(b, Buffer.from(pin))
-    return b.toString('hex')
-  }
-  function makeDb (stored = {}) {
-    return {
-      put: jest.fn(async (k, v) => { stored[k] = v }),
-      get: jest.fn(async (k) => stored[k] !== undefined ? { value: JSON.parse(JSON.stringify(stored[k])) } : null),
-      del: jest.fn(async (k) => { delete stored[k] }),
-      createReadStream: jest.fn(async function * () {}),
-      _stored: stored,
-    }
-  }
-  const policy = { apps: {}, pinHashes: { dad: hashOf('1234') } }
-  const ctxFor = (stored) => ({ db: makeDb(stored), send: jest.fn(), sendToAllParents: jest.fn(), sodium, mode: 'child', getMode: () => 'child' })
-
-  test('the ladder matches the native keypad: five free tries, then 30s / 2m / 10m / 1h', () => {
-    for (let n = 0; n <= 5; n++) expect(leaveLockoutForFailCount(n)).toBe(0)
-    expect(leaveLockoutForFailCount(6)).toBe(30000)
-    expect(leaveLockoutForFailCount(7)).toBe(120000)
-    expect(leaveLockoutForFailCount(8)).toBe(600000)
-    expect(leaveLockoutForFailCount(9)).toBe(3600000)
-    // It stops climbing rather than running off the end of the ladder.
-    expect(leaveLockoutForFailCount(40)).toBe(3600000)
-  })
-
-  test('a clock wound back to before the lock serves the full wait, not an expiry', () => {
-    const now = 1000000
-    const rec = { failCount: 6, lockedAt: now, lockedUntil: now + 30000 }
-    expect(leaveLockRemainingMs(rec, now + 10000)).toBe(20000)
-    expect(leaveLockRemainingMs(rec, now + 30000)).toBe(0)
-    expect(leaveLockRemainingMs(rec, now - 86400000)).toBe(30000)
-    expect(leaveLockRemainingMs({ failCount: 2 }, now)).toBe(0)
-    expect(leaveLockRemainingMs(null, now)).toBe(0)
-  })
-
-  test('five wrong guesses are free, the sixth locks the screen and tells the parent', async () => {
-    const ctx = ctxFor({ policy })
-    const dispatch = createDispatch(ctx)
-    for (let i = 1; i <= 5; i++) {
-      const res = await dispatch('leave:request', { pin: '0000' })
-      expect(res).toMatchObject({ ok: false, reason: 'wrong-pin', lockedForMs: 0 })
-    }
-    expect(ctx.sendToAllParents).not.toHaveBeenCalled()
-    const sixth = await dispatch('leave:request', { pin: '0000' })
-    expect(sixth).toMatchObject({ ok: false, reason: 'wrong-pin', lockedForMs: 30000 })
-    expect(ctx.sendToAllParents).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'pin:failure',
-      payload: expect.objectContaining({ failCount: 6, lockoutMs: 30000, appName: 'Remove supervision' }),
-    }))
-  })
-
-  test('while locked, even the RIGHT PIN is refused and the wait does not restart', async () => {
-    const now = Date.now()
-    const ctx = ctxFor({ policy, leaveAttempts: { failCount: 6, lockedAt: now, lockedUntil: now + 30000 } })
-    const res = await createDispatch(ctx)('leave:request', { pin: '1234' })
-    expect(res.ok).toBe(false)
-    expect(res.reason).toBe('locked')
-    expect(res.lockedForMs).toBeGreaterThan(0)
-    expect(ctx.db._stored.leaveScheduled).toBeUndefined()
-    // Guessing again while locked must not extend the wait or count as a failure.
-    expect(ctx.db._stored.leaveAttempts).toMatchObject({ failCount: 6, lockedUntil: now + 30000 })
-  })
-
-  test('the right PIN once the wait has passed works and clears the record', async () => {
-    const past = Date.now() - 60000
-    const ctx = ctxFor({ policy, leaveAttempts: { failCount: 6, lockedAt: past, lockedUntil: past + 30000 } })
-    const res = await createDispatch(ctx)('leave:request', { pin: '1234' })
-    expect(res.ok).toBe(true)
-    expect(ctx.db._stored.leaveAttempts).toBeUndefined()
-    expect(ctx.db._stored.leaveScheduled).toBeDefined()
-  })
-
-  test('leave:status reports the remaining wait so the screen can say how long', async () => {
-    const now = Date.now()
-    const ctx = ctxFor({ policy, leaveAttempts: { failCount: 7, lockedAt: now, lockedUntil: now + 120000 } })
-    const st = await createDispatch(ctx)('leave:status', {})
-    expect(st.scheduled).toBe(false)
-    expect(st.lockedForMs).toBeGreaterThan(110000)
-  })
-})
-
 describe('alerts:list asks the child to resend resolved requests at most every 5 minutes', () => {
   function makeDb (stored = {}) {
     return {
@@ -4707,8 +4397,7 @@ describe('handlePolicyUpdate skips a push identical to the enforced policy', () 
     const pushed = { ...current, apps: { 'com.a': { status: 'blocked', appName: 'A' } } }
     await handlePolicyUpdate(pushed, db, send, sendToAllParents, 'p1', jest.fn())
     expect(db.put).toHaveBeenCalledWith('policy', expect.objectContaining({ version: 4 }))
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ method: 'native:setPolicy' }))
-    expect(sendToAllParents).toHaveBeenCalledWith(expect.objectContaining({ type: 'policy:update' }), 'p1')
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ method: 'native:applyPolicy' }))
   })
 })
 

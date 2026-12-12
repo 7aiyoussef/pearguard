@@ -6,7 +6,6 @@ import ChildDetail from '../ChildDetail.jsx';
 jest.mock('../UsageTab.jsx', () => ({ childPublicKey }) => <div>Usage content {childPublicKey}</div>);
 jest.mock('../AppsTab.jsx', () => ({ childPublicKey }) => <div>Apps content</div>);
 jest.mock('../ActivityTab.jsx', () => ({ childPublicKey }) => <div>Activity content</div>);
-jest.mock('../RulesTab.jsx', () => ({ childPublicKey }) => <div>Rules content</div>);
 jest.mock('../AdvancedTab.jsx', () => ({ child }) => <div>Advanced content</div>);
 
 const MOCK_CHILD = { publicKey: 'pk-alice', displayName: 'Alice' };
@@ -26,39 +25,34 @@ test('renders child display name in header', () => {
   expect(screen.getByText('Alice')).toBeInTheDocument();
 });
 
-test('renders all tab buttons', () => {
+test('renders the four Family Control tabs and no Rules tab', () => {
   render(<ChildDetail child={MOCK_CHILD} onBack={() => {}} />);
-  ['Usage', 'Apps', 'Activity', 'Rules', 'Advanced'].forEach((label) => {
+  ['التطبيقات', 'الاستخدام', 'التنبيهات', 'الإعدادات'].forEach((label) => {
     expect(getTab(label)).toBeInTheDocument();
   });
+  expect(screen.queryByRole('button', { name: /^Rules$/ })).not.toBeInTheDocument();
 });
 
-test('Usage tab is active by default and passes childPublicKey', () => {
+test('Apps tab is active by default', () => {
   render(<ChildDetail child={MOCK_CHILD} onBack={() => {}} />);
-  expect(screen.getByText('Usage content pk-alice')).toBeInTheDocument();
-});
-
-test('clicking Apps tab shows Apps content', () => {
-  render(<ChildDetail child={MOCK_CHILD} onBack={() => {}} />);
-  fireEvent.click(getTab('Apps'));
   expect(screen.getByText('Apps content')).toBeInTheDocument();
 });
 
-test('clicking Rules tab shows Rules content', () => {
+test('clicking Usage tab shows Usage content with the child key', () => {
   render(<ChildDetail child={MOCK_CHILD} onBack={() => {}} />);
-  fireEvent.click(getTab('Rules'));
-  expect(screen.getByText('Rules content')).toBeInTheDocument();
+  fireEvent.click(getTab('الاستخدام'));
+  expect(screen.getByText('Usage content pk-alice')).toBeInTheDocument();
 });
 
-test('clicking Activity tab shows Activity content', () => {
+test('clicking Alerts tab shows the alerts list', () => {
   render(<ChildDetail child={MOCK_CHILD} onBack={() => {}} />);
-  fireEvent.click(getTab('Activity'));
+  fireEvent.click(getTab('التنبيهات'));
   expect(screen.getByText('Activity content')).toBeInTheDocument();
 });
 
-test('clicking Advanced tab shows Advanced content', () => {
+test('clicking Settings tab shows the child settings', () => {
   render(<ChildDetail child={MOCK_CHILD} onBack={() => {}} />);
-  fireEvent.click(getTab('Advanced'));
+  fireEvent.click(getTab('الإعدادات'));
   expect(screen.getByText('Advanced content')).toBeInTheDocument();
 });
 
@@ -73,10 +67,10 @@ test('back button calls onBack', () => {
 
 test('active tab is bold while others are not', () => {
   render(<ChildDetail child={MOCK_CHILD} onBack={() => {}} />);
-  expect(getTab('Usage')).toHaveStyle({ fontWeight: '600' });
-  expect(getTab('Rules')).toHaveStyle({ fontWeight: '400' });
+  expect(getTab('التطبيقات')).toHaveStyle({ fontWeight: '600' });
+  expect(getTab('الاستخدام')).toHaveStyle({ fontWeight: '400' });
 
-  fireEvent.click(getTab('Rules'));
-  expect(getTab('Rules')).toHaveStyle({ fontWeight: '600' });
-  expect(getTab('Usage')).toHaveStyle({ fontWeight: '400' });
+  fireEvent.click(getTab('الاستخدام'));
+  expect(getTab('الاستخدام')).toHaveStyle({ fontWeight: '600' });
+  expect(getTab('التطبيقات')).toHaveStyle({ fontWeight: '400' });
 });

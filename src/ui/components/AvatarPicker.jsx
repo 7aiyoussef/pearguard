@@ -29,7 +29,7 @@ export default function AvatarPicker({ currentAvatar, name, onSave, onCancel }) 
         display: 'flex', flexDirection: 'column',
       }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: `${spacing.base}px` }}>
-          <span style={{ fontSize: '18px', fontWeight: '700', color: colors.text.primary }}>Choose Avatar</span>
+          <span style={{ fontSize: '18px', fontWeight: '700', color: colors.text.primary }}>اختر صورة</span>
           <button
             style={{ background: 'none', border: 'none', fontSize: '24px', color: colors.text.muted, cursor: 'pointer', padding: '0 4px' }}
             onClick={onCancel}
@@ -67,14 +67,14 @@ export default function AvatarPicker({ currentAvatar, name, onSave, onCancel }) 
             style={{ flex: 1, padding: `${spacing.md}px`, border: `1px solid ${colors.border}`, borderRadius: `${radius.md}px`, backgroundColor: colors.surface.card, fontSize: '14px', fontWeight: '600', color: colors.text.secondary, cursor: 'pointer' }}
             onClick={onCancel}
           >
-            Cancel
+            إلغاء
           </button>
           <button
             style={{ flex: 1, padding: `${spacing.md}px`, border: 'none', borderRadius: `${radius.md}px`, backgroundColor: colors.primary, fontSize: '14px', fontWeight: '600', color: '#FFFFFF', cursor: 'pointer' }}
             onClick={() => onSave(selected)}
             disabled={!selected}
           >
-            Save
+            حفظ
           </button>
         </div>
       </div>

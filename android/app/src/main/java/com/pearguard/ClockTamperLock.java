@@ -29,7 +29,7 @@ final class ClockTamperLock {
     private static final String KEY_ZONE = "timezone_tamper_lock";
 
     static final String REASON =
-        "The date or time was changed by hand. Turn on automatic date and time in Settings to keep using apps.";
+        "تم تغيير التاريخ أو الوقت يدويًا. فعّل «التاريخ والوقت التلقائي» في الإعدادات لمتابعة استخدام التطبيقات.";
 
     /** A manual clock change was detected. Lifts once AUTO_TIME is on. */
     static void lockClock(Context ctx) {
