@@ -1188,9 +1188,15 @@ function createDispatch (ctx) {
         const lockUntil = (policy && policy.lockUntil) || 0
         let parentName = null
         let childName = null
+        let parentOnline = false
         for await (const { value } of ctx.db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
-          if (value && value.displayName) { parentName = value.displayName; break }
+          if (value && value.noiseKey && ctx.peers && ctx.peers.has(value.noiseKey)) parentOnline = true
+          if (value && value.displayName && !parentName) parentName = value.displayName
         }
+        // Family Control: the child sees the same honest protection state the
+        // parent gets in heartbeats (src/protection.js).
+        const metaForHome = await ctx.db.get('policyMeta').catch(() => null)
+        const protection = protectionState(heartbeatCache.protection, metaForHome && metaForHome.value, Date.now()).state
         const identRaw = await ctx.db.get('identity')
         if (identRaw && identRaw.value && identRaw.value.name) childName = identRaw.value.name
 
@@ -1212,7 +1218,7 @@ function createDispatch (ctx) {
           .map(pkg => (apps[pkg] && apps[pkg].appName) || pkg)
           .sort((a, b) => a.localeCompare(b))
 
-        return { blockedCount, pendingCount, pendingRequests, blockedApps, pendingApps, pendingRequestsList, activeOverrides, hasPolicy: !!policy, locked, lockMessage, lockUntil, parentName, childName, hasScreenTimeLimit, generalTimeRequestPending, nextSchedule, screenTimeExemptAppNames }
+        return { blockedCount, pendingCount, pendingRequests, blockedApps, pendingApps, pendingRequestsList, activeOverrides, hasPolicy: !!policy, locked, lockMessage, lockUntil, parentName, childName, hasScreenTimeLimit, generalTimeRequestPending, nextSchedule, screenTimeExemptAppNames, parentOnline, protection }
       }
 
       case 'app:installed': {

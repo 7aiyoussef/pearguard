@@ -6,26 +6,26 @@ const nav = (target) => () => window.__pearTourNavigate?.(target);
 
 export const CHILD_TOUR_SLIDES = [
   {
-    title: 'Welcome to PearGuard',
-    body: "Your parent uses PearGuard to help manage screen time on this device. This app shows you what's happening and lets you ask for more time when you need it.",
+    title: 'مرحبًا بك في Family Control',
+    body: 'يستخدم والدك هذا التطبيق لتنظيم استخدام هذا الهاتف. هنا ترى حالة الاتصال والحماية، ويمكنك طلب وقت إضافي.',
     navigate: nav('home'),
   },
   {
-    title: 'Your Home screen',
-    body: 'The tiles show how many apps are blocked, how many are waiting on parent approval, and how many requests you have in progress. Tap any tile to see the details.',
-    targetId: 'child-home-tiles',
+    title: 'شاشتك الرئيسية',
+    body: 'ترى هنا هل أنت متصل بوالدك، وهل الحماية تعمل. زر «طلباتي» يعرض طلباتك وردود والدك.',
+    targetId: 'child-home-status',
     navigate: nav('home'),
   },
   {
-    title: 'Need more time?',
-    body: "When an app is blocked or you've hit your daily limit, tap Request on the block screen to ask your parent. They get a notification and can approve from their device.",
+    title: 'تحتاج وقتًا إضافيًا؟',
+    body: 'عندما يُحظر تطبيق أو ينتهي وقتك، اضغط «طلب» على شاشة الحظر. يصل إشعار إلى والدك ويستطيع الموافقة من هاتفه.',
     navigate: nav('home'),
   },
   {
-    title: 'Quick override with a PIN',
-    body: 'If your parent set up a PIN, you can enter it on the block screen for a short override without waiting for approval. Each use is logged.',
+    title: 'السماح بالرمز',
+    body: 'إذا أعطاك والدك رمزًا، يمكنك إدخاله على شاشة الحظر لوقت قصير دون انتظار. كل استخدام يُسجَّل.',
     navigate: nav('home'),
-    cta: 'Got it',
+    cta: 'فهمت',
   },
 ];
 

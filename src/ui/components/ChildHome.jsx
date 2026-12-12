@@ -89,6 +89,34 @@ function formatCountdown(ms) {
   return m === 0 ? `خلال ${h} س` : `خلال ${h} س ${m} د`
 }
 
+const PROTECTION_TEXT = {
+  healthy: { text: 'الحماية تعمل', icon: 'Shield', tone: 'success' },
+  disabled: { text: 'الحماية مطفأة', icon: 'Warning', tone: 'error' },
+  degraded: { text: 'الحماية لا تعمل بالكامل', icon: 'Warning', tone: 'secondary' },
+  unknown: { text: 'حالة الحماية غير معروفة', icon: 'Shield', tone: 'muted' },
+}
+
+function StatusCard({ parentName, parentOnline, protection, colors, typography, spacing, radius }) {
+  const p = PROTECTION_TEXT[protection] || PROTECTION_TEXT.unknown
+  const toneColor = (t) => t === 'success' ? colors.success : t === 'error' ? colors.error : t === 'secondary' ? colors.secondary : colors.text.muted
+  const row = (icon, color, text) => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.sm}px`, padding: `${spacing.xs}px 0` }}>
+      <Icon name={icon} size={18} color={color} />
+      <span style={{ ...typography.body, color: colors.text.primary }}>{text}</span>
+    </div>
+  )
+  return (
+    <div data-tour-id="child-home-status" style={{
+      padding: `${spacing.md}px`, borderRadius: `${radius.md}px`,
+      backgroundColor: colors.surface.card, border: `1px solid ${colors.border}`,
+    }}>
+      {row('ShareNetwork', parentOnline ? colors.success : colors.text.muted,
+        parentOnline ? `متصل بـ${parentName || 'والدك'}` : `غير متصل بـ${parentName || 'والدك'} الآن`)}
+      {row(p.icon, toneColor(p.tone), p.text)}
+    </div>
+  )
+}
+
 function Section({ title, children, colors, typography, spacing }) {
   return (
     <div style={{ marginTop: `${spacing.xl}px` }}>
@@ -377,54 +405,31 @@ export default function ChildHome({ openDetail }) {
         {greeting(homeData.childName)}
       </h2>
 
-      {/* Summary row */}
-      <div data-tour-id="child-home-tiles" style={{ display: 'flex', gap: `${spacing.md}px` }}>
-        <SummaryTile
-          value={homeData.blockedCount}
-          label="محظورة"
-          valueColor={colors.error}
-          onClick={() => setDetail('blocked')}
-          disabled={homeData.blockedCount === 0}
-          colors={colors} spacing={spacing} radius={radius}
+      {/* Family Control: a minimal child screen. Connection and protection
+          are shown separately: connected does not mean protected. */}
+      <StatusCard
+        parentName={homeData.parentName}
+        parentOnline={homeData.parentOnline}
+        protection={homeData.protection}
+        colors={colors} typography={typography} spacing={spacing} radius={radius}
+      />
+
+      {homeData.hasScreenTimeLimit && (
+        <ScreenTimeSection
+          hasLimit={homeData.hasScreenTimeLimit}
+          pending={homeData.generalTimeRequestPending}
+          exemptAppNames={homeData.screenTimeExemptAppNames || []}
+          screenTime={status && status.screenTime}
+          onSubmitted={loadHomeData}
+          colors={colors} typography={typography} spacing={spacing} radius={radius}
         />
-        <SummaryTile
-          value={homeData.pendingCount}
-          label="بانتظار الموافقة"
-          valueColor={colors.secondary}
-          onClick={() => setDetail('pending')}
-          disabled={homeData.pendingCount === 0}
-          colors={colors} spacing={spacing} radius={radius}
-        />
-        <SummaryTile
-          value={homeData.pendingRequests}
-          label="طلبات منتظرة"
-          valueColor={colors.primary}
-          onClick={() => setDetail('requests')}
-          /* Always open: answered requests (and a parent's note) live here too. */
-          colors={colors} spacing={spacing} radius={radius}
-        />
+      )}
+
+      <div style={{ display: 'flex', justifyContent: 'center', marginTop: `${spacing.xl}px` }}>
+        <Button variant="secondary" icon="ListBullets" onClick={() => { window.callBare('haptic:tap'); setDetail('requests') }}>
+          طلباتي{homeData.pendingRequests ? ` (${homeData.pendingRequests})` : ''}
+        </Button>
       </div>
-
-      {/* The three limit sections always render, saying so when nothing is set,
-          so the child sees a stable list instead of cards that come and go. */}
-      <ScreenTimeSection
-        hasLimit={homeData.hasScreenTimeLimit}
-        pending={homeData.generalTimeRequestPending}
-        exemptAppNames={homeData.screenTimeExemptAppNames || []}
-        screenTime={status && status.screenTime}
-        onSubmitted={loadHomeData}
-        colors={colors} typography={typography} spacing={spacing} radius={radius}
-      />
-
-      <BedtimeSection
-        nextSchedule={homeData.nextSchedule}
-        colors={colors} typography={typography} spacing={spacing} radius={radius}
-      />
-
-      <AppLimitsSection
-        appLimits={(status && status.appLimits) || []}
-        colors={colors} typography={typography} spacing={spacing} radius={radius}
-      />
 
       {/* Active overrides — conditional, unlike the sections above: it's a
           transient state, not a rule that can be "unset". */}
