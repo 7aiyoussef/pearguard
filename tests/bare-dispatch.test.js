@@ -2695,65 +2695,6 @@ describe('bare dispatch', () => {
       return { db, stored, identity, sendToPeer: jest.fn(), send: jest.fn(), peers: new Map() }
     }
 
-    test('rules:export then rules:import:preview produces an installed-scoped diff', async () => {
-      const ctx = makeCtx()
-      const childA = 'aa'.repeat(32)
-      const childB = 'bb'.repeat(32)
-      ctx.stored['policy:' + childA] = {
-        childPublicKey: childA, version: 1,
-        apps: {
-          'com.x': { status: 'blocked', appName: 'X', addedAt: 1 }, // installed on B, status differs -> changed
-          'com.z': { status: 'blocked', appName: 'Z', addedAt: 1 }, // not installed on B -> skipped
-        },
-        schedules: [], pinHash: 'A', locked: false, lockMessage: ''
-      }
-      ctx.stored['policy:' + childB] = {
-        childPublicKey: childB, version: 1,
-        apps: { 'com.x': { status: 'allowed', appName: 'X', addedAt: 1 } }, // com.x installed on B
-        schedules: [], pinHash: 'B', locked: false, lockMessage: ''
-      }
-      const dispatch = createDispatch(ctx)
-      const { json } = await dispatch('rules:export', { childPubKey: childA })
-      const preview = await dispatch('rules:import:preview', { jsonString: json, targetChildPubKey: childB })
-      expect(preview.sourceChildPubKey).toBe(childA)
-      // Import is intersect-scoped to apps installed on the target and never removes apps:
-      // com.x is installed on B with a different status -> changed; com.z isn't installed on B -> skipped.
-      expect(preview.appsChanged).toEqual([{ packageName: 'com.x', appName: 'X' }])
-      expect(preview.appsSkipped).toEqual([{ packageName: 'com.z', appName: 'Z' }])
-      expect(preview.appsAdded).toEqual([])
-      expect(preview.appsRemoved).toEqual([])
-    })
-
-    test('rules:import:apply preserves target pinHash and locked', async () => {
-      const ctx = makeCtx()
-      const childA = 'aa'.repeat(32)
-      const childB = 'bb'.repeat(32)
-      ctx.stored['policy:' + childA] = {
-        childPublicKey: childA, version: 1,
-        apps: { 'com.x': { status: 'blocked', appName: 'X', addedAt: 1 } },
-        schedules: [{ label: 'N', days: [0], start: '21:00', end: '07:00', exemptApps: [] }],
-        pinHash: 'A', locked: false, lockMessage: ''
-      }
-      ctx.stored['policy:' + childB] = {
-        childPublicKey: childB, version: 5,
-        // com.x must be installed on the target for the intersect-scoped import to apply its rule
-        apps: { 'com.x': { status: 'allowed', appName: 'X', addedAt: 1 } }, schedules: [],
-        pinHash: 'KEEPME', locked: true, lockMessage: 'hi'
-      }
-      ctx.stored['peers:' + childB] = { publicKey: childB, noiseKey: 'nk' }
-      const dispatch = createDispatch(ctx)
-      const { json } = await dispatch('rules:export', { childPubKey: childA })
-      await dispatch('rules:import:apply', { jsonString: json, targetChildPubKey: childB })
-      const written = ctx.stored['policy:' + childB]
-      expect(written.pinHash).toBe('KEEPME')
-      expect(written.locked).toBe(true)
-      expect(written.lockMessage).toBe('hi')
-      expect(written.apps['com.x']).toBeDefined()
-      expect(written.schedules).toHaveLength(1)
-      expect(written.version).toBe(6)
-      expect(ctx.sendToPeer).toHaveBeenCalledWith('nk', expect.objectContaining({ type: 'policy:update' }))
-    })
-
     test('backup:export then backup:import round-trips on fresh ctx', async () => {
       const ctxA = makeCtx()
       const childA = 'aa'.repeat(32)

@@ -1849,38 +1849,6 @@ function createDispatch (ctx) {
         return summaries
       }
 
-      case 'usage:debugSessions': {
-        const { childPublicKey, date } = args
-        if (!childPublicKey || !date) throw new Error('invalid args')
-        const exclusions = await getExclusions(ctx.db, childPublicKey)
-        let entryCount = 0
-        let rawCount = 0
-        let rawSeconds = 0
-        const bestByKey = new Map()
-        const samples = []
-        for await (const { key, value } of ctx.db.createReadStream({
-          gt: 'sessions:' + childPublicKey + ':' + date + ':',
-          lt: 'sessions:' + childPublicKey + ':' + date + ':~',
-        })) {
-          entryCount++
-          if (!Array.isArray(value)) continue
-          for (const s of value) {
-            if (exclusions.has(s.packageName)) continue
-            rawCount++
-            rawSeconds += s.durationSeconds || 0
-            const dk = s.packageName + ':' + s.startedAt
-            const existing = bestByKey.get(dk)
-            if (!existing || (s.durationSeconds || 0) > (existing.durationSeconds || 0)) {
-              bestByKey.set(dk, s)
-            }
-            if (samples.length < 20) samples.push({ pkg: s.packageName, startedAt: s.startedAt, dur: s.durationSeconds, startType: typeof s.startedAt })
-          }
-        }
-        let dedupSeconds = 0
-        for (const s of bestByKey.values()) dedupSeconds += s.durationSeconds || 0
-        return { entryCount, rawCount, rawSeconds, dedupCount: bestByKey.size, dedupSeconds, samples }
-      }
-
       case 'usage:getCategorySummary': {
         const { childPublicKey, date, days } = args
         if (!childPublicKey || (!date && !days)) throw new Error('invalid usage:getCategorySummary args')
@@ -2332,40 +2300,6 @@ function createDispatch (ctx) {
         return results
       }
 
-      case 'rules:export': {
-        const { childPubKey } = args
-        if (!childPubKey) throw new Error('invalid rules:export args')
-        const policyRaw = await ctx.db.get('policy:' + childPubKey)
-        if (!policyRaw) throw new Error('no policy for child ' + childPubKey.slice(0, 8))
-        const identityRaw = await ctx.db.get('identity')
-        if (!identityRaw) throw new Error('no identity')
-        const { buildRulesExport } = require('./backup')
-        const json = buildRulesExport(policyRaw.value, childPubKey, identityRaw.value)
-        return { json }
-      }
-
-      case 'rules:import:preview': {
-        const { jsonString, targetChildPubKey } = args
-        if (!jsonString || !targetChildPubKey) throw new Error('invalid rules:import:preview args')
-        const { parseAndVerify, diffPolicies, KIND_RULES } = require('./backup')
-        const { payload } = parseAndVerify(jsonString, KIND_RULES)
-        const targetRaw = await ctx.db.get('policy:' + targetChildPubKey).catch(() => null)
-        const targetApps = (targetRaw && targetRaw.value && targetRaw.value.apps) || {}
-        const sourceApps = (payload.policy && payload.policy.apps) || {}
-        const installedSet = new Set(Object.keys(targetApps))
-        const diff = diffPolicies(targetRaw?.value, payload.policy, installedSet)
-        const nameOf = (pkg) => (sourceApps[pkg]?.appName) || (targetApps[pkg]?.appName) || pkg
-        return {
-          sourceChildPubKey: payload.sourceChildPubKey,
-          targetChildPubKey,
-          appsAdded: diff.appsAdded.map(p => ({ packageName: p, appName: nameOf(p) })),
-          appsRemoved: diff.appsRemoved.map(p => ({ packageName: p, appName: nameOf(p) })),
-          appsChanged: diff.appsChanged.map(p => ({ packageName: p, appName: nameOf(p) })),
-          appsSkipped: (diff.appsSkipped || []).map(p => ({ packageName: p, appName: nameOf(p) })),
-          schedulesChanged: diff.schedulesChanged
-        }
-      }
-
       case 'rules:archives': {
         // Rule sets kept from children that were unpaired, newest first.
         const archives = []
@@ -2416,23 +2350,6 @@ function createDispatch (ctx) {
         const { archiveKey } = args || {}
         if (!archiveKey || !archiveKey.startsWith('policyArchive:')) throw new Error('invalid rules:forgetArchive args')
         await ctx.db.del(archiveKey).catch(() => {})
-        return { ok: true }
-      }
-
-      case 'rules:import:apply': {
-        const { jsonString, targetChildPubKey } = args
-        if (!jsonString || !targetChildPubKey) throw new Error('invalid rules:import:apply args')
-        const { parseAndVerify, mergeRulesIntoPolicy, KIND_RULES } = require('./backup')
-        const { payload } = parseAndVerify(jsonString, KIND_RULES)
-        const targetRaw = await ctx.db.get('policy:' + targetChildPubKey).catch(() => null)
-        const installedSet = new Set(Object.keys((targetRaw && targetRaw.value && targetRaw.value.apps) || {}))
-        const merged = mergeRulesIntoPolicy(targetRaw?.value, payload.policy, targetChildPubKey, installedSet)
-        await ctx.db.put('policy:' + targetChildPubKey, merged)
-        try {
-          const peerRecord = await ctx.db.get('peers:' + targetChildPubKey).catch(() => null)
-          const noiseKey = peerRecord && peerRecord.value && peerRecord.value.noiseKey
-          if (noiseKey) ctx.sendToPeer(noiseKey, { type: 'policy:update', payload: merged })
-        } catch (_e) {}
         return { ok: true }
       }
 

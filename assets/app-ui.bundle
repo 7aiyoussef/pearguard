@@ -14935,17 +14935,26 @@
       locked,
       lockUntil,
       screenTime,
-      policyPending
+      policyPending,
+      policyStatus,
+      protection
     } = child;
     const lockEndsAt = locked && lockUntil > Date.now() ? lockUntil : null;
     const hasBudget = screenTime && screenTime.limitSeconds > 0;
     const timeLeft = hasBudget ? screenTime.remainingSeconds : null;
     const hasAlerts = bypassAlerts > 0 || pendingApprovals > 0 || pendingTimeRequests > 0;
     const isPaused = child.pauseUntil && Date.now() < child.pauseUntil;
+    const prot = protection && protection.measuredAt && Date.now() - protection.measuredAt < 5 * 60 * 1e3 ? protection.state : "unknown";
     let statusText = "All good";
     let statusColor = colors.success;
     if (lockEndsAt) {
       statusText = `Locked until ${new Date(lockEndsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+      statusColor = colors.error;
+    } else if (prot === "disabled") {
+      statusText = "Protection is off on the phone";
+      statusColor = colors.error;
+    } else if (policyStatus && policyStatus.status === "failed" && policyPending) {
+      statusText = "Rules could not be applied on the phone";
       statusColor = colors.error;
     } else if (pendingApprovals > 0) {
       statusText = `${pendingApprovals} pending approval${pendingApprovals > 1 ? "s" : ""}`;
@@ -14957,7 +14966,13 @@
       statusText = "Free time (protection paused)";
       statusColor = colors.secondary;
     } else if (policyPending) {
-      statusText = `Waiting for ${displayName}'s phone`;
+      statusText = policyStatus && policyStatus.status === "received" ? `Rules received, not yet applied` : `Waiting for ${displayName}'s phone`;
+      statusColor = colors.text.secondary;
+    } else if (prot === "degraded") {
+      statusText = "Protection is limited on the phone";
+      statusColor = colors.secondary;
+    } else if (prot !== "healthy") {
+      statusText = "Protection status unknown";
       statusColor = colors.text.secondary;
     }
     return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
@@ -18346,7 +18361,16 @@ ${invite.inviteLink}`
             if (data.currentAppIcon != null) next.currentAppIcon = data.currentAppIcon;
             if (typeof data.todayScreenTimeSeconds === "number") next.todayScreenTimeSeconds = data.todayScreenTimeSeconds;
             if (data.screenTime) next.screenTime = data.screenTime;
+            if (data.protection) next.protection = data.protection;
             return next;
+          }));
+        }),
+        window.onBareEvent("policy:status", (data) => {
+          setChildren((prev) => prev.map((c) => {
+            if (c.publicKey !== data.childPublicKey) return c;
+            const applied = data.status === "applied" || data.status === "degraded";
+            const confirmed = applied && data.version >= (c.policyVersion ?? -1);
+            return { ...c, policyStatus: data, ...confirmed ? { ackedPolicyVersion: data.version, policyPending: false } : {} };
           }));
         }),
         window.onBareEvent("child:timeRequest", (data) => {

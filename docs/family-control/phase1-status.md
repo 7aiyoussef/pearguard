@@ -41,9 +41,8 @@ Evidence: unit tests (`tests/secure-pairing.test.js`, `ChildCard.test.jsx`); har
 
 ## Not done yet (Phase 1)
 
-- Explicit "confirm this device" step in the parent UI.
+- Explicit "confirm this device" tap on the parent: skipped at the owner's request (simple pairing). The parent's deliberate, expiring, single-use QR is the approval.
 - Android Keystore for the identity key.
-- Dormant backend code for removed screens (usage summaries, rules transfer) is still in `bare-dispatch.js`.
 - Real-device tests on two phones: NOT VERIFIED.
 
 ## Known pre-existing failure
